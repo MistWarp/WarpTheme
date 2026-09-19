@@ -4,7 +4,7 @@
             "id": "mistwarp",
             "name": "MistWarp",
             "icon": "https://github.com/MistWarp.png",
-            "previewUrl": "https://warp.mistium.com?theme={DOWNLOAD_URL}",
+            "previewUrl": "https://mistwarp.org?theme={DOWNLOAD_URL}",
             "previewUrlType": "download_url"
         },
         "nitrobolt": {

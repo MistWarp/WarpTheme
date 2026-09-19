@@ -46,7 +46,7 @@ def getPreviewURL(object mod, string appURL, string themeUUID) string (
     )
     string previewUrl = mod.previewUrl.toStr()
     string downloadURL = appURL ++ "/api/theme/download?uuid=" ++ themeUUID
-    return previewUrl.replace("{DOWNLOAD_URL}", downloadURL).toStr()
+    return previewUrl.replace("{DOWNLOAD_URL}", encodeURIComponent(downloadURL)).toStr()
 )
 
 def getPlatformName(object mods, string platformId) string (
