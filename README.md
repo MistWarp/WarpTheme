@@ -1,7 +1,7 @@
 # WarpTheme
 
 Theme sharing for MistWarp and compatible Scratch mods, powered by the latest
-[OSL](https://osl.mistium.com).
+[OSL](https://osl-lang.org).
 
 ## Run
 
