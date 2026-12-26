@@ -382,7 +382,9 @@ def handleDelete(*serve.Context c, Viewer viewer) result<object, Failure> (
     return result.ok(true)
   )).unwrap()
   picturesChanged()
-  syncReportsSoon()
+  if viewer.admin (
+    syncReportsSoon()
+  )
   return result.ok({})
 )
 

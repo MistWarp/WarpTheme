@@ -21,12 +21,17 @@ const people: Record<string, { id: string; username: string }> = {
   ann: { id: "id-ann", username: "ann" },
   bob: { id: "id-bob", username: "Bob" },
   mist: { id: "id-mist", username: "mist" },
+  // Someone can only send so many reports a day, so later tests have another.
+  gil: { id: "id-gil", username: "gil" },
 };
 const SECRET = "a-stand-in-secret";
 /* The stand-in's reports, and how it behaves: fine, down, failing after it has
    already taken a report, or refusing the person who sent it. */
 const filed: any[] = [];
-let mood: "fine" | "down" | "lost" | "stranger" | "refuse" | "limited" = "fine";
+let mood: "fine" | "down" | "lost" | "stranger" | "refuse" | "limited" | "elsewhere" | "garbled" | "redirect" = "fine";
+let unreadable = false;
+let listReads = 0;
+const elsewhere: string[] = [];
 const wrongSecrets: string[] = [];
 
 async function roturReports(request: Request, path: string) {
@@ -36,7 +41,12 @@ async function roturReports(request: Request, path: string) {
   }
   if (mood === "down") return Response.json({}, { status: 503 });
   if (mood === "limited") return Response.json({}, { status: 429 });
-  if (request.method === "GET") return Response.json({ reports: filed });
+  if (mood === "elsewhere") return Response.json({ error: "no such page" }, { status: 404 });
+  if (mood === "redirect") return Response.redirect(`http://localhost:${other.port}/`, 307);
+  if (request.method === "GET") {
+    listReads++;
+    return unreadable ? new Response("{", { status: 200 }) : Response.json({ reports: filed.map((each) => ({ ...each, reporter: each.reporter ? { id: each.reporter } : null })) });
+  }
   const body: any = await request.json();
   const [, id, action] = path.split("/").slice(-3);
   if (action === "resolve") {
@@ -55,9 +65,18 @@ async function roturReports(request: Request, path: string) {
   const report = { ...body, id: `rotur-${filed.length + 1}`, status: escalated ? "escalated" : "open", escalated, outcome: "", resolved_by: null };
   filed.push(report);
   if (mood === "lost") return Response.json({}, { status: 502 });
+  if (mood === "garbled") return new Response('{"report_', { status: 201 });
   return Response.json({ report_id: report.id, status: report.status, escalated }, { status: 201 });
 }
 
+/* Somewhere the secret must never go. */
+const other = Bun.serve({
+  port: 0,
+  fetch(request) {
+    elsewhere.push(request.headers.get("X-Rotur-Service-Secret") ?? "");
+    return Response.json({});
+  },
+});
 const rotur = Bun.serve({
   port: 0,
   fetch(request) {
@@ -122,6 +141,7 @@ beforeAll(async () => {
 afterAll(() => {
   running.forEach((server) => server.kill());
   rotur.stop(true);
+  other.stop(true);
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -536,6 +556,60 @@ test("a report waits for Rotur, and is never filed twice", async () => {
   expect(wrongSecrets).toEqual([]);
 }, 30000);
 
+test("one report Rotur can't be asked about doesn't hold up the rest", async () => {
+  const { uuids } = await publish("bob", ["Unclear", "After it", "Garbled", "Elsewhere"].map((name) => ({ name, look: full })));
+  mood = "lost";
+  unreadable = true;
+  await report("gil", uuids[0]);
+  await until("it to arrive", () => filedFor(uuids[0]).length === 1);
+  mood = "garbled";
+  await report("gil", uuids[2]);
+  await until("the garbled one to arrive", () => filedFor(uuids[2]).length === 1);
+  // A 404 that isn't about the author says nothing about the report.
+  mood = "elsewhere";
+  await report("gil", uuids[3]);
+  await Bun.sleep(400);
+  mood = "fine";
+  await report("gil", uuids[1]);
+  await until("the later ones to be filed", () => filedFor(uuids[1]).length + filedFor(uuids[3]).length === 2);
+  unreadable = false;
+  await until("the unclear ones to be found", async () => (await Promise.all([uuids[0], uuids[2]].map(reportsOf))).every(([each]) => each.rotur === "filed"));
+  expect([0, 1, 2, 3].map((i) => filedFor(uuids[i]).length)).toEqual([1, 1, 1, 1]);
+}, 30000);
+
+test("someone can't send more reports by removing their data, or without their name", async () => {
+  people.eve = { id: "id-eve", username: "eve" };
+  const { uuids } = await publish("bob", [{ name: "Target", look: full }]);
+  let taken = 0;
+  for (let i = 0; i < 25; i++) {
+    tokens.eve = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:eve")).token;
+    if ((await report("eve", uuids[0], "csea", "")).ok) taken++;
+    await until("it to be filed", () => filedFor(uuids[0]).length > 0);
+    await api("DELETE", "/settings/user-data", "eve");
+  }
+  await Bun.sleep(600);
+  expect(taken).toBe(20);
+  expect(filedFor(uuids[0]).map((each) => each.reporter)).toEqual(["id-eve"]);
+
+  // One Rotur's staff still have, settled here and reported again.
+  const { uuids: again } = await publish("bob", [{ name: "Again", look: full }]);
+  await report("gil", again[0], "self_harm", "");
+  await until("staff to have it", async () => (await reportsOf(again[0]))[0].escalated);
+  await settle((await reportsOf(again[0]))[0].id, "dismiss");
+  await report("gil", again[0], "self_harm", "");
+  await until("both to share one", async () => (await reportsOf(again[0])).every((each: any) => each.rotur === "filed"));
+  expect(filedFor(again[0]).length).toBe(1);
+}, 60000);
+
+test("only admins removing a theme make Rotur be asked again", async () => {
+  const { uuids } = await publish("bob", Array.from({ length: 10 }, (_, i) => ({ name: `Short lived ${i}`, look: { base: "dark" } })));
+  await Bun.sleep(500);
+  const before = listReads;
+  await Promise.all(uuids.map((id) => api("DELETE", `/theme?uuid=${id}`, "bob")));
+  await Bun.sleep(100);
+  expect(listReads - before).toBeLessThan(5);
+});
+
 test("one press is one report, and nobody can send them without end", async () => {
   people.dan = { id: "id-dan", username: "dan" };
   tokens.dan = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:dan")).token;
@@ -555,7 +629,7 @@ test("someone removing their data can't take a waiting report with them", async 
   tokens.cat = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:cat")).token;
   const { uuids } = await publish("cat", [{ name: "Gone soon", look: full }]);
   mood = "down";
-  await report("ann", uuids[0]);
+  await report("gil", uuids[0]);
   await api("DELETE", "/settings/user-data", "cat");
   expect((await reportsOf(uuids[0])).length).toBe(1);
   mood = "fine";
@@ -586,18 +660,39 @@ test("reports from before they went to Rotur stay readable and are never sent", 
   expect(filed.length).toBe(before);
 }, 30000);
 
+test("someone removing their data keeps their waiting report, without their name", async () => {
+  people.fay = { id: "id-fay", username: "fay" };
+  tokens.fay = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:fay")).token;
+  const { uuids } = await publish("bob", [{ name: "Still wrong", look: full }]);
+  mood = "down";
+  await report("fay", uuids[0]);
+  await api("DELETE", "/settings/user-data", "fay");
+  expect((await reportsOf(uuids[0]))[0]).toMatchObject({ reporter: "", reporterName: "" });
+  mood = "fine";
+  await until("it to be filed", () => filedFor(uuids[0]).length === 1);
+  expect(JSON.stringify(filedFor(uuids[0]))).not.toContain("fay");
+  await until("it to go from here", async () => (await reportsOf(uuids[0])).length === 0);
+});
+
 test("the service secret never leaves this machine", async () => {
+  const { uuids: moved } = await publish("bob", [{ name: "Moved", look: full }]);
+  mood = "redirect";
+  await report("gil", moved[0]);
+  await Bun.sleep(500);
+  mood = "fine";
+  expect(elsewhere).toEqual([]);
+  await until("it to be filed after all", () => filedFor(moved[0]).length === 1);
   const before = filed.length + wrongSecrets.length;
   const main = base;
   for (const address of [`http://localhost.example:${rotur.port}`, `http://127.0.0.1:${rotur.port}/x`, `http://127.0.0.1:1@127.0.0.1:${rotur.port}`]) {
     base = (await start(mkdtempSync(join(folder, "secret-")), true, { ROTUR_LOCAL_API_URL: address })).base;
-    for (const name of ["ann", "bob", "mist"]) tokens[`${name}-main`] = tokens[name];
-    for (const name of ["ann", "bob", "mist"]) tokens[name] = (await api("POST", `/auth?key=scratch-theme&v=scratch-theme:${name}`)).token;
+    for (const name of ["gil", "bob", "mist"]) tokens[`${name}-main`] = tokens[name];
+    for (const name of ["gil", "bob", "mist"]) tokens[name] = (await api("POST", `/auth?key=scratch-theme&v=scratch-theme:${name}`)).token;
     const { uuids } = await publish("bob", [{ name: "Kept", look: full }]);
-    await report("ann", uuids[0]);
+    await report("gil", uuids[0]);
     await Bun.sleep(400);
     expect((await reportsOf(uuids[0]))[0].rotur).toBe("waiting");
-    for (const name of ["ann", "bob", "mist"]) tokens[name] = tokens[`${name}-main`];
+    for (const name of ["gil", "bob", "mist"]) tokens[name] = tokens[`${name}-main`];
     base = main;
   }
   expect(filed.length + wrongSecrets.length).toBe(before);

@@ -53,7 +53,7 @@ function ReportDialog({ theme, onClose }: { theme: Theme; onClose: () => void })
           {category === "other" ? "Details" : "Details (optional)"}
           <textarea rows={4} maxLength={500} required={category === "other"} placeholder="For example, whether it's the name, the description or the wallpaper" value={reason} onInput={(event) => setReason(event.currentTarget.value)} />
         </label>
-        <p class="dim">This goes to MistWarp's moderators through Rotur. The theme's author isn't told who sent it.</p>
+        <p class="dim">This goes to MistWarp's moderators through Rotur, with your name. The theme's author isn't told who sent it.</p>
         <Problem message={send.problem} />
         <div class="row">
           <button class="button main" disabled={send.busy}>Send report</button>

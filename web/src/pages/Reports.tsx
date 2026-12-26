@@ -29,7 +29,7 @@ function Item({ report, children }: { report: Report; children?: ComponentChildr
         <h3>{report.themeUp ? <a href={`/theme/${report.themeUuid}`}>{report.themeName}</a> : `${report.themeName} (deleted)`}</h3>
         <p><strong>{label}</strong></p>
         {report.reason && <p class="said">{report.reason}</p>}
-        <p class="dim">From <a href={`/by/${encodeURIComponent(report.reporterName)}`}>{report.reporterName}</a>, {when(report.createdAt)}</p>
+        <p class="dim">From {report.reporterName ? <a href={`/by/${encodeURIComponent(report.reporterName)}`}>{report.reporterName}</a> : "someone who has removed their data"}, {when(report.createdAt)}</p>
         {note && <p class="dim">{note}</p>}
         {report.snapshot && (
           <details>

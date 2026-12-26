@@ -20,7 +20,8 @@ def roturAppReady() boolean (
 def roturApp(string method, string path, object body) RoturReply (
   if !roturAppReady() return RoturReply()
   string address = roturLocalURL ++ "/v2/apps/" ++ ROTUR_APP ++ path
-  object options = {timeout: 10000, headers: {"X-Rotur-Service-Secret": roturServiceSecret, "X-Rotur-App": ROTUR_APP}}
+  // Following a redirect would take the secret along to wherever it points.
+  object options = {timeout: 10000, redirects: false, maxBytes: 67108864, headers: {"X-Rotur-Service-Secret": roturServiceSecret, "X-Rotur-App": ROTUR_APP}}
   object resp = {}
   if method == "POST" (
     options.json = body

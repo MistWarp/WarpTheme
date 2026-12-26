@@ -78,7 +78,11 @@ const<string[]> MIGRATIONS = [
   ALTER TABLE reports ADD COLUMN rotur_id TEXT NOT NULL DEFAULT '';
   ALTER TABLE reports ADD COLUMN rotur_tried_at INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE reports ADD COLUMN rotur_outcome TEXT NOT NULL DEFAULT '';
-  ALTER TABLE reports ADD COLUMN escalated INTEGER NOT NULL DEFAULT 0;`
+  ALTER TABLE reports ADD COLUMN escalated INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE report_times (
+    who TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );`
 ]
 
 def openDatabase() *db.DB (
