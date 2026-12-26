@@ -1,0 +1,273 @@
+// A theme's look, the same for every mod:
+//
+//   base       light, dark or midnight: what the colours start from
+//   accent     { primary, secondary, tertiary }
+//   gradient   { direction, stops: [{ color, position }] }, or null
+//   menuBar    { text, align }: text is a colour, or "" for the usual one
+//   ui         page, panel, text, workspace and palette, where they differ
+//              from the base
+//   blocks     { style, colors }: colors has the categories that differ
+//   wallpaper  { url, opacity, darkness, gridVisible }
+//   fonts      { system, google }
+//   layout     MistWarp's own menu and tab settings, kept as they came
+//
+// Colours are always #rrggbb and addresses always https, so a look can go in
+// a page or a style without escaping.
+
+const<string[]> BASES = ["light", "dark", "midnight"]
+const<string[]> UI_KEYS = ["page", "panel", "text", "workspace", "palette"]
+const<string[]> ALIGNMENTS = ["left", "center", "right"]
+const<int> MAX_STOPS = 24
+const<string> DEFAULT_ACCENT = "#b660be"
+
+def channelByte(number linear) string (
+  number curved = linear * 12.92
+  if linear > 0.0031308 (
+    curved = (1.055 * math.pow(linear, 1 / 2.4)) - 0.055
+  )
+  return math.round(math.clamp(curved, 0, 1) * 255).toInt().toStr()
+)
+
+// MistWarp writes some gradients in oklab.
+def oklabHex(string value) string (
+  string[] parts = regex.findSubmatch(`^oklab\\(\\s*([-+\\d.]+)\\s+([-+\\d.]+)\\s+([-+\\d.]+)`, value)
+  if parts.len < 4 return ""
+  number l = parts[2].toNum()
+  number a = parts[3].toNum()
+  number b = parts[4].toNum()
+  number x = math.pow(l + (0.3963377774 * a) + (0.2158037573 * b), 3)
+  number y = math.pow(l - (0.1055613458 * a) - (0.0638541728 * b), 3)
+  number z = math.pow(l - (0.0894841775 * a) - (1.291485548 * b), 3)
+  string red = channelByte((4.0767416621 * x) - (3.3077115913 * y) + (0.2309699292 * z))
+  string green = channelByte((-1.2684380046 * x) + (2.6097574011 * y) - (0.3413193965 * z))
+  string blue = channelByte((-0.0041960863 * x) - (0.7034186147 * y) + (1.707614701 * z))
+  return colors.stringify("rgb(" ++ red ++ ", " ++ green ++ ", " ++ blue ++ ")")
+)
+
+// Any CSS colour as #rrggbb without its transparency, or "" when it isn't one.
+def hexColor(any value) string (
+  if typeof(value) != "string" return ""
+  string given = value.toStr().trim().toLower()
+  if given == "" or given.len > 64 return ""
+  if given.startsWith("oklab(") return oklabHex(given)
+  auto parsed = colors.parse(given)
+  if parsed.isErr() return ""
+  return colors.stringify(given).trim(1, 7)
+)
+
+def numberIn(any value, number low, number high, number fallback) number (
+  any given = value
+  if typeof(given) == "string" (
+    given = given.toStr().toNum()
+  )
+  if typeof(given) != "number" return fallback
+  number n = given.toNum()
+  if n.isNaN() return fallback
+  return math.clamp(math.toFixed(n, 2).toNum(), low, high)
+)
+
+def oneOf(any value, const<string[]> allowed, string fallback) string (
+  string given = text(value).toLower()
+  if allowed.contains(given) return given
+  return fallback
+)
+
+// Only https addresses, with the characters that could end a CSS string or an
+// attribute percent-encoded. An http address is asked for over https.
+def safeAddress(any value) string (
+  string given = text(value).trim()
+  if given.toLower().startsWith("http://") (
+    given = "https://" ++ given.trim(8, -1)
+  )
+  if given.len > 2000 or !given.toLower().startsWith("https://") return ""
+  if regex.match(`[\\x00-\\x20]`, given) return ""
+  return given.replace("\\", "%5C").replace("\"", "%22").replace("'", "%27").replace("(", "%28").replace(")", "%29").replace("<", "%3C").replace(">", "%3E")
+)
+
+def fontNames(any value) string[] (
+  string[] names = []
+  for entry in asArray(value) (
+    string name = text(entry).trim()
+    if names.len < 8 and name.len <= 60 and regex.match(`^[\\p{L}\\p{N} _.-]+$`, name) (
+      names.append(name)
+    )
+  )
+  return names
+)
+
+def readStops(any value) object[] (
+  object[] stops = []
+  array given = asArray(value)
+  for i given.len (
+    any entry = given[i]
+    object stop = asObject(entry)
+    string color = hexColor(if typeof(entry) == "string" then entry else stop.color)
+    if color != "" and stops.len < MAX_STOPS (
+      number even = 0
+      if given.len > 1 (
+        even = ((i - 1) / (given.len - 1)) * 100
+      )
+      stops.append({color: color, position: numberIn(stop.position, 0, 100, even)})
+    )
+  )
+  return stops.sortBy("position")
+)
+
+def readGradient(any value) object? (
+  object given = asObject(value)
+  object[] stops = readStops(given.stops ?? given.colors)
+  if stops.len < 2 return null
+  number direction = numberIn(given.direction, -3600, 3600, 90)
+  return {direction: ((direction % 360) + 360) % 360, stops: stops}
+)
+
+// The lighter and darker shades MistWarp makes from one accent colour.
+def accentShades(string primary) object (
+  return {primary: primary, secondary: colors.darken(primary, 0.15), tertiary: colors.lighten(primary, 0.15)}
+)
+
+// A look with everything filled in and nothing unsafe in it, whatever came in.
+def cleanLook(object given) object (
+  object accent = asObject(given.accent)
+  object? gradient = readGradient(given.gradient)
+  string primary = hexColor(accent.primary)
+  if primary == "" (
+    primary = DEFAULT_ACCENT
+    if gradient != null (
+      primary = text(asObject(asArray(gradient.stops)[1]).color)
+    )
+  )
+  object shades = accentShades(primary)
+  for key in ["secondary", "tertiary"] (
+    string color = hexColor(accent[key])
+    if color != "" (
+      shades[key] = color
+    )
+  )
+
+  object ui = {}
+  object givenUi = asObject(given.ui)
+  for key in UI_KEYS (
+    string color = hexColor(givenUi[key])
+    if color != "" (
+      ui[key] = color
+    )
+  )
+
+  object blocks = asObject(given.blocks)
+  object blockColors = {}
+  object givenColors = asObject(blocks.colors)
+  for entry in asArray(editorData.categories) (
+    string id = text(asObject(entry).id)
+    string color = hexColor(givenColors[id])
+    if color != "" (
+      blockColors[id] = color
+    )
+  )
+
+  object menuBar = asObject(given.menuBar)
+  object wallpaper = asObject(given.wallpaper)
+  object fonts = asObject(given.fonts)
+  object layout = asObject(given.layout)
+  if json.stringify(layout).len > 4000 (
+    layout = {}
+  )
+  return {
+    base: oneOf(given.base, BASES, "light"),
+    accent: shades,
+    gradient: gradient,
+    menuBar: {text: hexColor(menuBar.text), align: oneOf(menuBar.align, ALIGNMENTS, "left")},
+    ui: ui,
+    blocks: {style: oneOf(blocks.style, ["three", "dark", "high-contrast"], "three"), colors: blockColors},
+    wallpaper: {
+      url: safeAddress(wallpaper.url),
+      opacity: numberIn(wallpaper.opacity, 0, 1, 0.3),
+      darkness: numberIn(wallpaper.darkness, 0, 1, 0),
+      gridVisible: wallpaper.gridVisible != false
+    },
+    fonts: {system: fontNames(fonts.system), google: fontNames(fonts.google)},
+    layout: layout
+  }
+)
+
+def luminance(string hex) number (
+  object given = asObject(colors.parse(hex).unwrap())
+  number total = 0
+  number[] weights = [0.2126, 0.7152, 0.0722]
+  string[] channels = ["r", "g", "b"]
+  for i channels.len (
+    number share = given[channels[i]].toNum() / 255
+    number linear = share / 12.92
+    if share > 0.03928 (
+      linear = math.pow((share + 0.055) / 1.055, 2.4)
+    )
+    total += linear * weights[i]
+  )
+  return total
+)
+
+// WCAG contrast, from 1 to 21.
+def contrast(string a, string b) number (
+  number first = luminance(a) + 0.05
+  number second = luminance(b) + 0.05
+  return if first > second then first / second else second / first
+)
+
+// The colour nearest to this one that stands out enough, as MistWarp picks it.
+def readableOn(string colour, string behind, number ratio) string (
+  if contrast(colour, behind) >= ratio return colour
+  for step 20 (
+    number amount = step * 0.05
+    for target in ["#000000", "#ffffff"] (
+      string found = colors.mix(colour, target, math.min(amount, 1))
+      if contrast(found, behind) >= ratio return found
+    )
+  )
+  return colour
+)
+
+// Every interface colour the look comes to. web/src/lib/look.ts does the
+// same for previews, and tests/server.test.ts checks they agree.
+def palette(object look) object (
+  object base = asObject(asObject(editorData.bases)[text(look.base)])
+  object colours = asObject(base.ui)
+  object ui = asObject(look.ui)
+  string page = text(ui.page ?? colours.page)
+  string panel = text(ui.panel ?? colours.panel)
+  string words = text(ui.text ?? colours.text)
+  string workspace = text(ui.workspace ?? colours.workspace)
+  boolean ownPanel = ui.panel != null or ui.text != null
+  boolean ownWorkspace = ui.workspace != null or ui.text != null
+  string list = text(ui.palette ?? ui.panel ?? colours.toolbox)
+  string accent = readableOn(text(asObject(look.accent).primary), panel, 3)
+  string raised = if ownPanel then colors.mix(panel, words, 0.06) else text(colours.raised)
+  string menuText = text(asObject(look.menuBar).text)
+  return {
+    dark: colors.toHSL(panel).l < 0.5,
+    page: page,
+    panel: panel,
+    raised: raised,
+    hover: if ownPanel then colors.mix(panel, words, 0.12) else text(colours.hover),
+    input: if ownPanel then colors.mix(panel, words, 0.04) else text(colours.input),
+    text: words,
+    workspace: workspace,
+    toolbox: list,
+    flyout: text(ui.palette ?? ui.panel ?? colours.flyout),
+    toolboxText: text(ui.text ?? colours.toolboxText),
+    scrollbar: if ownWorkspace then colors.mix(workspace, words, 0.3) else text(colours.scrollbar),
+    grid: if ownWorkspace then colors.mix(workspace, words, 0.15) else text(colours.grid),
+    accent: accent,
+    accentText: readableOn(accent, if contrast(accent, panel) < contrast(accent, raised) then panel else raised, 4.5),
+    menuBar: accent,
+    menuBarText: if menuText != "" then menuText else (if luminance(accent) > 0.5 then "#2e2e2e" else "#ffffff")
+  }
+)
+
+def gradientCss(object gradient, string alpha) string (
+  string css = "linear-gradient(" ++ text(gradient.direction) ++ "deg"
+  for entry in asArray(gradient.stops) (
+    object stop = asObject(entry)
+    css ++= ", " ++ text(stop.color) ++ alpha ++ " " ++ text(stop.position) ++ "%"
+  )
+  return css ++ ")"
+)

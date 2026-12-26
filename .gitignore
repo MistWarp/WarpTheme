@@ -30,9 +30,9 @@ go.work.sum
 # Editor/IDE
 # .idea/
 .vscode/
-warptheme
-main
-main.go
+warp-theme
+/public/
+node_modules/
 data/
 
 .DS_Store

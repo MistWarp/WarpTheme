@@ -1,0 +1,126 @@
+// One SQLite file, opened twice. Reads use reader. Changes use writer, one at
+// a time and inside a transaction, so nobody sees half of a change.
+
+// Why something didn't happen. message is shown to the person.
+struct Failure (
+  int status = 400
+  string code = ""
+  string message = ""
+)
+
+type Work = def() result<any, Failure>
+
+def fail(int status, string code, string message) Failure (
+  return Failure(status = status, code = code, message = message)
+)
+
+const<string[]> MIGRATIONS = [
+  `CREATE TABLE facts (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX users_by_name ON users (username COLLATE NOCASE);
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE themes (
+    id TEXT PRIMARY KEY,
+    author_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    made_for TEXT NOT NULL,
+    look TEXT NOT NULL,
+    hues TEXT NOT NULL,
+    anonymous_downloads INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX themes_by_author ON themes (author_id);
+  CREATE TABLE ratings (
+    theme_id TEXT NOT NULL REFERENCES themes (id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    rating TEXT NOT NULL,
+    PRIMARY KEY (theme_id, user_id)
+  );
+  CREATE INDEX ratings_by_user ON ratings (user_id);
+  CREATE TABLE downloads (
+    theme_id TEXT NOT NULL REFERENCES themes (id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (theme_id, user_id)
+  );
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY,
+    theme_id TEXT NOT NULL,
+    theme_name TEXT NOT NULL,
+    theme_author TEXT NOT NULL,
+    reporter_id TEXT NOT NULL,
+    reporter_name TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    action TEXT NOT NULL DEFAULT '',
+    resolved_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER NOT NULL DEFAULT 0
+  );`
+]
+
+def openDatabase() *db.DB (
+  void fs.mkdir(dataDir, {recursive: true}).unwrap()
+  *db.DB handle = db.open(fs.joinPath(dataDir, "themes.db")).unwrap()
+  void handle.exec("PRAGMA journal_mode = WAL").unwrap()
+  // With WAL this keeps the file sound and waits for the disk far less often.
+  void handle.exec("PRAGMA synchronous = NORMAL").unwrap()
+  void handle.exec("PRAGMA foreign_keys = ON").unwrap()
+  return handle
+)
+
+*db.DB writer = openDatabase()
+*db.DB reader = openDatabase()
+*sync.Lock writeLock = sync.newLock()
+
+def rows(string sql, any[] params) object[] (
+  return reader.queryMap(sql, ...params).unwrap()
+)
+
+def row(string sql, any[] params) object? (
+  object[] found = rows(sql, params)
+  if found.len == 0 return null
+  return found[1]
+)
+
+def change(string sql, any[] params) (
+  void writer.run(sql, ...params).unwrap()
+)
+
+// Runs work as one transaction: all of it stays, or none of it.
+def writing(Work work) result<any, Failure> (
+  writeLock.lock()
+  defer writeLock.unlock()
+  void writer.begin().unwrap()
+  auto outcome = try(work()) catch (
+    void writer.rollback()
+    throw _
+  )
+  void writer.commit().unwrap()
+  return result.ok(outcome)
+)
+
+def migrate() (
+  int version = text(asObject(row("PRAGMA user_version", [])).user_version).toNum().toInt()
+  for i MIGRATIONS.len (
+    if i > version (
+      void writing(def() -> (
+        void writer.exec(MIGRATIONS[i]).unwrap()
+        void writer.exec("PRAGMA user_version = " ++ i.toStr()).unwrap()
+        return result.ok(true)
+      )).unwrap()
+    )
+  )
+)

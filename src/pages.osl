@@ -1,0 +1,93 @@
+// The web app. Every page is public/index.html, which the web build writes,
+// with its own title and link-preview tags; c.render escapes them.
+
+const<string> DESCRIPTION = "Find, make and share themes for MistWarp, TurboWarp, PenguinMod, Scratch and more."
+
+def page(*serve.Context c, string title, string description, string color, int status) (
+  c.setHeader("Cache-Control", "no-cache")
+  c.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://api.rotur.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+  c.render("index", {
+    Title: if title == "" then "Scratch Theme" else title ++ " · Scratch Theme",
+    Description: if description == "" then DESCRIPTION else description,
+    Color: color,
+    Url: appURL ++ c.path()
+  }, {status: status})
+)
+
+def plainPage(string title) def(*serve.Context) (
+  return def(*serve.Context c) -> (
+    page(c, title, "", "#b660be", 200)
+  )
+)
+
+def missingPage(*serve.Context c) (
+  page(c, "Not found", "", "#b660be", 404)
+)
+
+def themePage(*serve.Context c) (
+  object? found = findTheme(c.param("id"))
+  if found == null (
+    missingPage(c)
+    return
+  )
+  string about = text(found.description)
+  if about == "" (
+    about = "A theme by " ++ text(found.username) ++ " for MistWarp, TurboWarp, PenguinMod, Scratch and more."
+  )
+  page(c, text(found.name) ++ " by " ++ text(found.username), about, text(asObject(lookOf(found).accent).primary), 200)
+)
+
+def personPage(*serve.Context c) (
+  object? user = row("SELECT username FROM users WHERE username = ? COLLATE NOCASE", [c.param("username")])
+  if user == null (
+    missingPage(c)
+    return
+  )
+  page(c, "Themes by " ++ text(user.username), "", "#b660be", 200)
+)
+
+// ---------- addresses the first version had ----------
+
+// Someone opening a page on an old address goes to the same page here.
+def fromOldAddress(*serve.Context c) (
+  if c.method() == "GET" and onOldAddress(c) and !c.path().startsWith("/api/") and !c.path().startsWith("/styles/") (
+    string[] query = []
+    string[string] given = c.queryAll()
+    for name in given.getKeys() (
+      query.append(url.escape(name) ++ "=" ++ url.escape(given[name]))
+    )
+    c.redirect(301, appURL ++ c.path() ++ (if query.len > 0 then "?" ++ query.join("&") else ""))
+    return
+  )
+  c.next()
+)
+
+def oldThemePage(*serve.Context c) (
+  c.redirect(301, "/theme/" ++ url.escape(c.query("uuid") ?? "missing"))
+)
+
+def oldNamedPage(*serve.Context c) (
+  string who = c.param("username")
+  for found in rows("SELECT t.id, t.name FROM themes t JOIN users u ON u.id = t.author_id WHERE t.author_id = ? OR u.username = ? COLLATE NOCASE", [who, who]) (
+    if text(found.name).toLower().replace(" ", "-") == c.param("name").toLower() (
+      c.redirect(301, "/theme/" ++ url.escape(text(found.id)))
+      return
+    )
+  )
+  missingPage(c)
+)
+
+def oldProfilePage(*serve.Context c) (
+  object? user = row("SELECT username FROM users WHERE id = ?", [c.query("userId") ?? ""])
+  if user == null (
+    missingPage(c)
+    return
+  )
+  c.redirect(301, "/by/" ++ url.escape(text(user.username)).replace("+", "%20"))
+)
+
+def goTo(string address) def(*serve.Context) (
+  return def(*serve.Context c) -> (
+    c.redirect(301, address)
+  )
+)

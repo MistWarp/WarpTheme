@@ -1,0 +1,276 @@
+{
+ "bases": {
+  "light": {
+   "name": "Light",
+   "dark": false,
+   "ui": {
+    "page": "#e5f0ff",
+    "panel": "#ffffff",
+    "raised": "#e9f1fc",
+    "hover": "#d9e3f2",
+    "text": "#575e75",
+    "input": "#ffffff",
+    "workspace": "#f9f9f9",
+    "toolbox": "#ffffff",
+    "flyout": "#f9f9f9",
+    "toolboxText": "#575e75",
+    "scrollbar": "#cecdce",
+    "grid": "#dddddd"
+   }
+  },
+  "dark": {
+   "name": "Dark",
+   "dark": true,
+   "ui": {
+    "page": "#111111",
+    "panel": "#111111",
+    "raised": "#1e1e1e",
+    "hover": "#2e2e2e",
+    "text": "#eeeeee",
+    "input": "#1e1e1e",
+    "workspace": "#1e1e1e",
+    "toolbox": "#111111",
+    "flyout": "#111111",
+    "toolboxText": "#cccccc",
+    "scrollbar": "#666666",
+    "grid": "#484848"
+   }
+  },
+  "midnight": {
+   "name": "Midnight",
+   "dark": true,
+   "ui": {
+    "page": "#000000",
+    "panel": "#000000",
+    "raised": "#0a0a0a",
+    "hover": "#151515",
+    "text": "#eeeeee",
+    "input": "#0a0a0a",
+    "workspace": "#0a0a0a",
+    "toolbox": "#000000",
+    "flyout": "#000000",
+    "toolboxText": "#cccccc",
+    "scrollbar": "#555555",
+    "grid": "#383838"
+   }
+  }
+ },
+ "blockStyles": {
+  "three": {
+   "name": "Standard",
+   "text": "#ffffff",
+   "field": "#ffffff",
+   "fieldText": "#575e75",
+   "colors": {
+    "motion": [
+     "#4c97ff",
+     "#3373cc"
+    ],
+    "looks": [
+     "#9966ff",
+     "#774dcb"
+    ],
+    "sounds": [
+     "#cf63cf",
+     "#bd42bd"
+    ],
+    "event": [
+     "#ffbf00",
+     "#cc9900"
+    ],
+    "control": [
+     "#ffab19",
+     "#cf8b17"
+    ],
+    "sensing": [
+     "#5cb1d6",
+     "#2e8eb8"
+    ],
+    "operators": [
+     "#59c059",
+     "#389438"
+    ],
+    "data": [
+     "#ff8c1a",
+     "#db6e00"
+    ],
+    "data_lists": [
+     "#ff661a",
+     "#e64d00"
+    ],
+    "more": [
+     "#ff6680",
+     "#ff3355"
+    ],
+    "pen": [
+     "#0fbd8c",
+     "#0b8e69"
+    ]
+   },
+   "addonText": "white"
+  },
+  "dark": {
+   "name": "Dark",
+   "text": "#e5e5e5",
+   "field": "#4c4c4c",
+   "fieldText": "#e5e5e5",
+   "colors": {
+    "motion": [
+     "#0f1e33",
+     "#4c97ff"
+    ],
+    "looks": [
+     "#1e1433",
+     "#9966ff"
+    ],
+    "sounds": [
+     "#291329",
+     "#cf63cf"
+    ],
+    "event": [
+     "#332600",
+     "#ffbf00"
+    ],
+    "control": [
+     "#332205",
+     "#ffab19"
+    ],
+    "sensing": [
+     "#12232a",
+     "#5cb1d6"
+    ],
+    "operators": [
+     "#112611",
+     "#59c059"
+    ],
+    "data": [
+     "#331c05",
+     "#ff8c1a"
+    ],
+    "data_lists": [
+     "#331405",
+     "#ff661a"
+    ],
+    "more": [
+     "#331419",
+     "#ff6680"
+    ],
+    "pen": [
+     "#03251c",
+     "#0fbd8c"
+    ]
+   },
+   "addonText": "colorOnBlack"
+  },
+  "high-contrast": {
+   "name": "High contrast",
+   "text": "#000000",
+   "field": "#ffffff",
+   "fieldText": "#000000",
+   "colors": {
+    "motion": [
+     "#80b5ff",
+     "#3373cc"
+    ],
+    "looks": [
+     "#ccb3ff",
+     "#774dcb"
+    ],
+    "sounds": [
+     "#e19de1",
+     "#bd42bd"
+    ],
+    "event": [
+     "#ffd966",
+     "#cc9900"
+    ],
+    "control": [
+     "#ffbe4c",
+     "#cf8b17"
+    ],
+    "sensing": [
+     "#85c4e0",
+     "#2e8eb8"
+    ],
+    "operators": [
+     "#7ece7e",
+     "#389438"
+    ],
+    "data": [
+     "#ffa54c",
+     "#db6e00"
+    ],
+    "data_lists": [
+     "#ff9966",
+     "#e64d00"
+    ],
+    "more": [
+     "#ff99aa",
+     "#ff3355"
+    ],
+    "pen": [
+     "#13ecaf",
+     "#0b8e69"
+    ]
+   },
+   "addonText": "black"
+  }
+ },
+ "categories": [
+  {
+   "id": "motion",
+   "name": "Motion",
+   "addon": "motion-color"
+  },
+  {
+   "id": "looks",
+   "name": "Looks",
+   "addon": "looks-color"
+  },
+  {
+   "id": "sounds",
+   "name": "Sound",
+   "addon": "sounds-color"
+  },
+  {
+   "id": "event",
+   "name": "Events",
+   "addon": "events-color"
+  },
+  {
+   "id": "control",
+   "name": "Control",
+   "addon": "control-color"
+  },
+  {
+   "id": "sensing",
+   "name": "Sensing",
+   "addon": "sensing-color"
+  },
+  {
+   "id": "operators",
+   "name": "Operators",
+   "addon": "operators-color"
+  },
+  {
+   "id": "data",
+   "name": "Variables",
+   "addon": "data-color"
+  },
+  {
+   "id": "data_lists",
+   "name": "Lists",
+   "addon": "data-lists-color"
+  },
+  {
+   "id": "more",
+   "name": "My Blocks",
+   "addon": "custom-color"
+  },
+  {
+   "id": "pen",
+   "name": "Extensions",
+   "addon": "Pen-color"
+  }
+ ]
+}

@@ -1,0 +1,471 @@
+// Browsing, publishing, rating and downloading themes.
+
+const<int> MAX_THEMES_EACH = 100
+const<string> THEME_COLUMNS = `SELECT t.*, u.username,
+  (SELECT COUNT(*) FROM ratings r WHERE r.theme_id = t.id AND r.rating = 'like') AS likes,
+  (SELECT COUNT(*) FROM ratings r WHERE r.theme_id = t.id AND r.rating = 'dislike') AS dislikes,
+  (SELECT COUNT(*) FROM downloads d WHERE d.theme_id = t.id) + t.anonymous_downloads AS downloads
+  FROM themes t JOIN users u ON u.id = t.author_id`
+
+Failure noTheme = fail(404, "not_found", "theme not found")
+
+def lookOf(object found) object (
+  return json.parse(text(found.look), {type: "object"}).unwrap().assert(object)
+)
+
+// The colours in the words the first version of the API used, which MistWarp
+// draws its theme cards from.
+def apiColors(object look) object (
+  object accent = asObject(look.accent)
+  object[] stops = [{color: accent.primary, position: 0}, {color: accent.primary, position: 100}]
+  any direction = 90
+  if look.gradient != null (
+    object gradient = asObject(look.gradient)
+    stops = readStops(gradient.stops)
+    direction = gradient.direction
+  )
+  return {
+    primary: accent.primary,
+    secondary: stops[stops.len].color,
+    tertiary: accent.tertiary,
+    gradient: stops,
+    gradientDirection: direction
+  }
+)
+
+def listed(object found) object (
+  object look = lookOf(found)
+  return {
+    uuid: found.id,
+    name: found.name,
+    description: found.description,
+    author: found.author_id,
+    authorName: found.username,
+    authorType: "rotur",
+    platform: found.made_for,
+    createdAt: isoTime(found.created_at.toNum()),
+    updatedAt: isoTime(found.updated_at.toNum()),
+    colors: apiColors(look),
+    look: look,
+    likes: found.likes,
+    dislikes: found.dislikes,
+    downloads: found.downloads
+  }
+)
+
+def findTheme(string id) object? (
+  return row(THEME_COLUMNS ++ " WHERE t.id = ?", [id])
+)
+
+def requiredTheme(string id) result<object, Failure> (
+  if id == "" return result.err(fail(400, "missing_uuid", "missing uuid"))
+  object? found = findTheme(id)
+  if found == null return result.err(noTheme)
+  return result.ok(found)
+)
+
+def infoOf(object found) ThemeInfo (
+  return ThemeInfo(id = text(found.id), name = text(found.name), description = text(found.description), author = text(found.username), createdAt = found.updated_at.toNum())
+)
+
+// The colour names a theme can be found by.
+def hueNames(object look) string (
+  string[] names = []
+  object[] stops = readStops(asObject(look.gradient).stops)
+  stops.append({color: asObject(look.accent).primary})
+  for stop in stops (
+    object hsl = colors.toHSL(text(stop.color))
+    number h = hsl.h.toNum()
+    string name = "red"
+    if hsl.s.toNum() < 0.12 or hsl.l.toNum() < 0.08 or hsl.l.toNum() > 0.95 (
+      name = "grey"
+    ) else if h >= 345 or h < 15 (
+      name = "red"
+    ) else if h < 45 (
+      name = "orange"
+    ) else if h < 70 (
+      name = "yellow"
+    ) else if h < 165 (
+      name = "green"
+    ) else if h < 255 (
+      name = "blue"
+    ) else if h < 295 (
+      name = "purple"
+    ) else (
+      name = "pink"
+    )
+    if !names.contains(name) (
+      names.append(name)
+    )
+  )
+  return names.join(" ")
+)
+
+def handleList(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  string where = " WHERE 1 = 1"
+  any[] params = []
+  string words = (c.query("q") ?? "").trim()
+  if words != "" (
+    where ++= " AND (instr(lower(t.name), ?) OR instr(lower(t.description), ?) OR instr(lower(u.username), ?))"
+    for i 3 (
+      params.append(words.toLower())
+    )
+  )
+  string colour = (c.query("color") ?? "").toLower()
+  if colour != "" (
+    where ++= " AND instr(t.hues, ?)"
+    params.append(colour)
+  )
+  string base = (c.query("base") ?? "").toLower()
+  if base != "" (
+    where ++= " AND json_extract(t.look, '$.base') = ?"
+    params.append(base)
+  )
+  string sort = c.query("sort") ?? "newest"
+  string order = "t.created_at DESC, t.id"
+  if sort == "likes" (
+    order = "likes DESC, downloads DESC, t.created_at DESC"
+  ) else if sort == "downloads" (
+    order = "downloads DESC, likes DESC, t.created_at DESC"
+  ) else if sort == "name" (
+    order = "t.name COLLATE NOCASE, t.id"
+  )
+  object counted = asObject(row("SELECT COUNT(*) AS n FROM themes t JOIN users u ON u.id = t.author_id" ++ where, params))
+  int limit = c.queryInt("limit", 0).unwrapOr(0)
+  int offset = c.queryInt("offset", 0).unwrapOr(0)
+  string page = ""
+  if limit > 0 (
+    page = " LIMIT ? OFFSET ?"
+    params.append(math.min(limit, 200).toInt())
+    params.append(math.max(offset, 0).toInt())
+  )
+  object[] themes = []
+  for found in rows(THEME_COLUMNS ++ where ++ " ORDER BY " ++ order ++ page, params) (
+    themes.append(listed(found))
+  )
+  return result.ok({themes: themes, total: counted.n})
+)
+
+def handleTheme(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  object theme = listed(found)
+  object look = asObject(theme.look)
+  theme.timestamp = found.created_at
+  theme.version = "3.0"
+  theme.palette = palette(look)
+  theme.theme = {
+    colors: theme.colors,
+    wallpaper: look.wallpaper,
+    fonts: look.fonts,
+    platformData: {mistwarp: {gui: look.base, blocks: asObject(look.blocks).style, menuBarAlign: asObject(look.menuBar).align, createdAt: theme.createdAt}}
+  }
+  theme.mine = viewer.id != "" and viewer.id == text(found.author_id)
+  theme.myRating = text(asObject(row("SELECT rating FROM ratings WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id])).rating)
+  return result.ok({theme: theme})
+)
+
+// ---------- files ----------
+
+// Downloads by people who aren't signed in count once a day for each address.
+// Only a hash is kept, in memory, until the day is over.
+object seenToday = {}
+number seenDay = 0
+*sync.Lock seenLock = sync.newLock()
+
+def firstToday(string themeId, string address) boolean (
+  seenLock.lock()
+  defer seenLock.unlock()
+  number day = (timestamp / 86400000).floor()
+  if day != seenDay (
+    seenToday = {}
+    seenDay = day
+  )
+  string key = crypto.sha256(themeId ++ " " ++ address)
+  if seenToday.contains(key) or seenToday.getKeys().len > 100000 return false
+  seenToday[key] = true
+  return true
+)
+
+def onOldAddress(*serve.Context c) boolean (
+  return oldHosts.contains(c.host().toLower())
+)
+
+def countDownload(*serve.Context c, string themeId, Viewer viewer) (
+  // MistWarp builds that ask the old address fetch the file just to show a theme.
+  if viewer.id == "" and onOldAddress(c) return
+  if viewer.id == "" and !firstToday(themeId, c.header("CF-Connecting-IP") ?? c.ip()) return
+  void writing(def() -> (
+    if viewer.id == "" (
+      change("UPDATE themes SET anonymous_downloads = anonymous_downloads + 1 WHERE id = ?", [themeId])
+    ) else (
+      change("INSERT OR IGNORE INTO downloads (theme_id, user_id) SELECT id, ? FROM themes WHERE id = ?", [viewer.id, themeId])
+    )
+    return result.ok(true)
+  )).unwrap()
+)
+
+def fileName(object found, string ending) string (
+  string slug = regex.slugify(text(found.name))
+  if slug == "" (
+    slug = "theme"
+  )
+  return slug.trim(1, math.min(slug.len, 60).toInt()) ++ ending
+)
+
+def sendFile(*serve.Context c, string name, string contentType, string body) (
+  c.setHeader("Content-Disposition", "attachment; filename=\"" ++ name ++ "\"")
+  c.send(200, contentType, body)
+)
+
+// /theme/download and /theme/export: the file a mod takes. The first format
+// in the mod's list that is a JSON file, unless one is asked for.
+def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  string modId = (c.query("platform") ?? "").toLower()
+  if modId == "" (
+    modId = text(found.made_for)
+  )
+  if modId == "any" (
+    modId = "mistwarp"
+  )
+  object? mod = findMod(modId)
+  if mod == null return result.err(fail(400, "unknown_mod", "unsupported platform: " ++ modId))
+  string wanted = c.query("format") ?? ""
+  for entry in asArray(mod.formats) (
+    string format = text(entry)
+    if wanted == "" or wanted == format (
+      object look = lookOf(found)
+      if format == "desktop-style" (
+        countDownload(c, text(found.id), viewer)
+        sendFile(c, "userstyle.css", "text/css; charset=utf-8", styleBody(look))
+        return result.ok({})
+      )
+      object? file = jsonFile(look, infoOf(found), format)
+      if file != null (
+        if format == "theme" and onOldAddress(c) (
+          file = withAccentStops(file)
+        )
+        countDownload(c, text(found.id), viewer)
+        sendFile(c, fileName(found, "-" ++ modId ++ ".json"), "application/json; charset=utf-8", json.stringify(file))
+        return result.ok({})
+      )
+    )
+  )
+  return result.err(fail(400, "unknown_format", text(mod.name) ++ " doesn't take that file"))
+)
+
+// /styles/:id/:file, where file is "<mod>.user.css": user style managers offer
+// to install an address that ends like that.
+def handleStyle(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object found = requiredTheme(c.param("id"))!
+  string file = c.param("file")
+  object? mod = findMod(file.replace(".user.css", ""))
+  if mod == null or !file.endsWith(".user.css") return result.err(fail(404, "unknown_mod", "no such style"))
+  if !asArray(mod.formats).contains("style") return result.err(fail(400, "unknown_format", text(mod.name) ++ " doesn't take styles"))
+  countDownload(c, text(found.id), viewer)
+  c.send(200, "text/css; charset=utf-8", userStyle(lookOf(found), infoOf(found), mod))
+  return result.ok({})
+)
+
+def handleDetect(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  object read = readTheme(c.bodyJSON())!
+  return result.ok({platform: read.mod, look: read.look, name: read.name, description: read.description, lostWallpaper: read.lostWallpaper == true})
+)
+
+// ---------- publishing ----------
+
+// The name and description people see, checked.
+def checkedWords(any name, any description) result<object, Failure> (
+  string cleanName = oneLine(text(name))
+  string cleanDescription = text(description).strip()
+  if cleanName == "" return result.err(fail(400, "missing_name", "theme name is required"))
+  if cleanName.len > MAX_NAME return result.err(fail(400, "long_name", "theme names must be 100 characters or fewer"))
+  if cleanDescription.len > MAX_DESCRIPTION return result.err(fail(400, "long_description", "theme descriptions must be 500 characters or fewer"))
+  return result.ok({name: cleanName, description: cleanDescription})
+)
+
+// What one published theme comes to: { name, description, look, madeFor }.
+def readUpload(object item) result<object, Failure> (
+  object words = checkedWords(item.name, item.description)!
+  if typeof(item.look) == "object" (
+    words.look = cleanLook(asObject(item.look))
+    words.lostWallpaper = lostWallpaper(asObject(item.look), asObject(words.look))
+    words.madeFor = "any"
+  ) else (
+    string mod = text(item.platform).toLower()
+    if findMod(mod) == null return result.err(fail(400, "unknown_mod", "unsupported mod: " ++ mod))
+    object file = asObject(item.themeJson)
+    if json.stringify(file).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
+    object read = readTheme(file)!
+    words.look = read.look
+    words.lostWallpaper = read.lostWallpaper
+    words.madeFor = mod
+  )
+  if json.stringify(words.look).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
+  return result.ok(words)
+)
+
+def handlePublish(*serve.Context c, Viewer viewer) result<object, Failure> (
+  array items = asArray(c.bodyJSON().themes)
+  if items.len == 0 return result.err(fail(400, "no_themes", "no themes to upload"))
+  if items.len > 20 return result.err(fail(400, "too_many", "publish at most 20 themes at once"))
+
+  object[] uploads = []
+  string[] errors = []
+  for item in items (
+    auto upload = readUpload(asObject(item))
+    if upload.isErr() (
+      errors.append(upload.unwrapErr().message)
+    ) else (
+      uploads.append(upload.unwrap())
+    )
+  )
+  if uploads.len == 0 return result.err(fail(400, "bad_theme", errors[1]))
+  string[] ids = []
+  string[] warnings = []
+  void writing(def() -> (
+    // Counted inside the transaction, so publishing in parallel can't pass the limit.
+    number have = asObject(row("SELECT COUNT(*) AS n FROM themes WHERE author_id = ?", [viewer.id])).n.toNum()
+    if have + uploads.len > MAX_THEMES_EACH return result.ok(false)
+    for upload in uploads (
+      string id = crypto.randomHex(6)
+      object look = asObject(upload.look)
+      change(
+        "INSERT INTO themes (id, author_id, name, description, made_for, look, hues, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [id, viewer.id, upload.name, upload.description, upload.madeFor, json.stringify(look), hueNames(look), timestamp, timestamp]
+      )
+      ids.append(id)
+      if upload.lostWallpaper == true (
+        warnings.append("The wallpaper of '" ++ text(upload.name) ++ "' was left out. Only a picture with a web address can be shared.")
+      )
+    )
+    return result.ok(true)
+  )).unwrap()
+  if ids.len == 0 return result.err(fail(400, "too_many", "you can have at most 100 themes; delete one first"))
+  return result.ok({uuids: ids, errors: errors, warnings: warnings})
+)
+
+// PUT /theme and /theme/name: a new name, description or look.
+def handleEdit(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object body = c.bodyJSON()
+  object found = requiredTheme(text(body.uuid))!
+  if text(found.author_id) != viewer.id return result.err(fail(403, "not_yours", "not authorized"))
+  object words = checkedWords(body.name ?? found.name, body.description ?? found.description)!
+  object look = lookOf(found)
+  if typeof(body.look) == "object" (
+    look = cleanLook(asObject(body.look))
+  )
+  string saved = json.stringify(look)
+  if saved.len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "that theme exceeds the 10KB limit"))
+  void writing(def() -> (
+    change("UPDATE themes SET name = ?, description = ?, look = ?, hues = ?, updated_at = ? WHERE id = ?", [words.name, words.description, saved, hueNames(look), timestamp, found.id])
+    return result.ok(true)
+  )).unwrap()
+  return result.ok({})
+)
+
+def removeTheme(string id) (
+  void writing(def() -> (
+    change("DELETE FROM themes WHERE id = ?", [id])
+    return result.ok(true)
+  )).unwrap()
+)
+
+def handleDelete(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  if text(found.author_id) != viewer.id and !viewer.admin return result.err(fail(403, "not_yours", "not authorized"))
+  removeTheme(text(found.id))
+  return result.ok({})
+)
+
+// ---------- ratings ----------
+
+def ratingCounts(string id) object (
+  object found = asObject(findTheme(id))
+  return {likes: found.likes ?? 0, dislikes: found.dislikes ?? 0}
+)
+
+// Rating the same way twice takes the rating back.
+def handleRate(*serve.Context c, Viewer viewer) result<object, Failure> (
+  string rating = c.formValue("rating") ?? ""
+  if rating != "like" and rating != "dislike" return result.err(fail(400, "bad_rating", "invalid rating"))
+  object found = requiredTheme(c.formValue("uuid") ?? "")!
+  string mine = ""
+  void writing(def() -> (
+    // Read inside the transaction, so two quick presses can't both see the old rating.
+    mine = text(asObject(row("SELECT rating FROM ratings WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id])).rating)
+    change("DELETE FROM ratings WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id])
+    if mine != rating (
+      change("INSERT INTO ratings (theme_id, user_id, rating) SELECT id, ?, ? FROM themes WHERE id = ?", [viewer.id, rating, found.id])
+    )
+    return result.ok(true)
+  )).unwrap()
+  object counts = ratingCounts(text(found.id))
+  counts.myRating = if mine == rating then "" else rating
+  return result.ok(counts)
+)
+
+def handleRatings(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  return result.ok({likes: found.likes, dislikes: found.dislikes})
+)
+
+def handleDownloadCount(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  return result.ok({count: found.downloads})
+)
+
+def handleCheckDownloaded(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object found = requiredTheme(c.query("uuid") ?? "")!
+  return result.ok({downloaded: row("SELECT 1 AS yes FROM downloads WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id]) != null})
+)
+
+// ---------- people ----------
+
+def themesWhere(string where, any[] params) object[] (
+  object[] themes = []
+  for found in rows(THEME_COLUMNS ++ " WHERE " ++ where ++ " ORDER BY t.created_at DESC", params) (
+    themes.append(listed(found))
+  )
+  return themes
+)
+
+// username is a name or an account ID.
+def handleUserThemes(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  string who = c.query("username") ?? ""
+  if who == "" return result.err(fail(400, "missing_username", "missing username"))
+  object? user = row("SELECT * FROM users WHERE id = ? OR username = ? COLLATE NOCASE ORDER BY id = ? DESC, created_at DESC LIMIT 1", [who, who, who])
+  if user == null return result.err(fail(404, "no_user", "user not found"))
+  object[] themes = themesWhere("t.author_id = ?", [user.id])
+  return result.ok({themes: themes, user: {id: user.id, username: user.username, authType: "rotur", createdAt: user.created_at}})
+)
+
+def handleLikes(*serve.Context _c, Viewer viewer) result<object, Failure> (
+  return result.ok({themes: themesWhere("t.id IN (SELECT theme_id FROM ratings WHERE user_id = ? AND rating = 'like')", [viewer.id])})
+)
+
+def handleMyData(*serve.Context _c, Viewer viewer) result<object, Failure> (
+  return result.ok({
+    username: viewer.username,
+    themes: themesWhere("t.author_id = ?", [viewer.id]),
+    ratings: rows("SELECT theme_id, rating FROM ratings WHERE user_id = ?", [viewer.id]),
+    downloads: rows("SELECT theme_id FROM downloads WHERE user_id = ?", [viewer.id])
+  })
+)
+
+def handleMods(*serve.Context _c, Viewer _viewer) result<object, Failure> (
+  object mods = {}
+  for entry in asArray(modData.mods) (
+    object mod = asObject(entry)
+    mods[text(mod.id)] = {
+      id: mod.id,
+      name: mod.name,
+      icon: appURL ++ "/mods/" ++ text(mod.id) ++ ".png",
+      home: mod.home,
+      formats: mod.formats,
+      previewUrl: text(mod.tryUrl),
+      previewUrlType: "download_url"
+    }
+  )
+  return result.ok({mods: mods})
+)

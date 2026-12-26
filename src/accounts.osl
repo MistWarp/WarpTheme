@@ -1,0 +1,173 @@
+// Signing in with Rotur, sessions, and the accounts themes belong to.
+
+const<string> SESSION_COOKIE = "auth_token"
+const<number> SESSION_LIFETIME_MS = 2592000000
+
+struct Viewer (
+  string id = ""
+  string username = ""
+  boolean admin = false
+)
+
+def sessionHash(string token) string (
+  return crypto.sha256("scratch-theme:" ++ token)
+)
+
+// Whether a request may use the cookie. Browsers send it from other pages on
+// the same domain too, so a change also has to come from one of our own.
+def ownPage(*serve.Context c) boolean (
+  return c.method() == "GET" or c.method() == "HEAD" or c.header("Origin") == ownOrigin
+)
+
+def requestToken(*serve.Context c) string (
+  string token = c.bearer() ?? ""
+  if token != "" return token
+  if !ownPage(c) return ""
+  return c.cookie(SESSION_COOKIE) ?? ""
+)
+
+def viewerOf(*serve.Context c) Viewer (
+  string token = requestToken(c)
+  if token == "" or token.len > 200 return Viewer()
+  object? found = row(
+    "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+    [sessionHash(token), timestamp]
+  )
+  if found == null return Viewer()
+  string username = text(found.username)
+  return Viewer(id = text(found.id), username = username, admin = adminUsers.contains(username.toLower()))
+)
+
+def openSession(string userId, string username) string (
+  string token = crypto.randomHex(32)
+  void writing(def() -> (
+    change("INSERT INTO users (id, username, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET username = excluded.username", [userId, username, timestamp])
+    change("DELETE FROM sessions WHERE expires_at <= ?", [timestamp])
+    change("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [sessionHash(token), userId, timestamp + SESSION_LIFETIME_MS])
+    return result.ok(true)
+  )).unwrap()
+  return token
+)
+
+// Asks Rotur who a validator belongs to.
+def checkValidator(string key, string validator) result<object, Failure> (
+  Failure unreachable = fail(502, "rotur_unreachable", "Rotur can't be reached right now. Try again in a moment.")
+  object resp = requests.get(roturApiURL ++ "/validate?key=" ++ key ++ "&v=" ++ url.escape(validator), {timeout: 10000}) catch (
+    return result.err(unreachable)
+  )
+  if resp.status >= 500 return result.err(unreachable)
+  object data = json.parse(text(resp.body), {type: "object"}) catch (
+    return result.err(unreachable)
+  )
+  if data.valid != true or text(data.id) == "" or text(data.username) == "" (
+    return result.err(fail(401, "bad_validator", "Rotur didn't accept that sign-in. Try again."))
+  )
+  return result.ok(data)
+)
+
+def handleSignIn(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  string validator = c.query("v") ?? ""
+  if validator == "" return result.err(fail(401, "missing_validator", "missing token"))
+  string key = c.query("key") ?? "warptheme"
+  if !VALIDATOR_KEYS.contains(key) return result.err(fail(400, "bad_key", "unknown app"))
+  object account = checkValidator(key, validator)!
+  string username = text(account.username)
+  string token = openSession(text(account.id), username)
+  if ownPage(c) (
+    c.setCookie(SESSION_COOKIE, token, {maxAge: SESSION_LIFETIME_MS, secure: appURL.startsWith("https://")})
+  )
+  return result.ok({token: token, sessionId: token, username: username, isAdmin: adminUsers.contains(username.toLower())})
+)
+
+def handleSignOut(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  string token = requestToken(c)
+  if token != "" (
+    void writing(def() -> (
+      change("DELETE FROM sessions WHERE token_hash = ?", [sessionHash(token)])
+      return result.ok(true)
+    )).unwrap()
+  )
+  if ownPage(c) (
+    c.clearCookie(SESSION_COOKIE)
+  )
+  return result.ok({})
+)
+
+// Who is asking, with user null when nobody is signed in.
+def handleMe(*serve.Context _c, Viewer viewer) result<object, Failure> (
+  if viewer.id == "" return result.ok({user: null, isAdmin: false})
+  object found = asObject(row("SELECT created_at FROM users WHERE id = ?", [viewer.id]))
+  return result.ok({
+    user: {id: viewer.id, username: viewer.username, authType: "rotur", createdAt: found.created_at},
+    authType: "rotur",
+    userId: viewer.id,
+    isAdmin: viewer.admin
+  })
+)
+
+// Removes everything about an account. Its themes, and what others said about
+// them, go with it.
+def removeAccount(string userId) (
+  void writing(def() -> (
+    change("DELETE FROM ratings WHERE user_id = ?", [userId])
+    change("DELETE FROM downloads WHERE user_id = ?", [userId])
+    change("DELETE FROM reports WHERE reporter_id = ? OR theme_author = ?", [userId, userId])
+    change("DELETE FROM users WHERE id = ?", [userId])
+    return result.ok(true)
+  )).unwrap()
+)
+
+def handleDeleteData(*serve.Context c, Viewer viewer) result<object, Failure> (
+  removeAccount(viewer.id)
+  c.clearCookie(SESSION_COOKIE)
+  return result.ok({message: "all user data deleted"})
+)
+
+// Which of these accounts Rotur has deleted, or null when it didn't answer.
+def deletedAccounts(string[] ids) string[]? (
+  object resp = requests.post(roturApiURL ++ "/v2/accounts/deleted-check", {json: {ids: ids}, timeout: 30000}) catch (
+    return null
+  )
+  if resp.status != 200 return null
+  object data = json.parse(text(resp.body), {type: "object"}) catch (
+    return null
+  )
+  if typeof(data.deleted) != "array" return null
+  string[] gone = []
+  for id in asArray(data.deleted) (
+    if ids.contains(text(id)) (
+      gone.append(text(id))
+    )
+  )
+  return gone
+)
+
+// Accounts deleted on Rotur take their themes and ratings with them.
+def sweepDeletedAccounts() (
+  string[] ids = []
+  for found in rows("SELECT id FROM users UNION SELECT user_id FROM ratings UNION SELECT user_id FROM downloads", []) (
+    ids.append(text(found.id))
+  )
+  int start = 1
+  while start <= ids.len (
+    string[]? gone = deletedAccounts(ids.trim(start, math.min(start + 999, ids.len).toInt()))
+    if gone == null (
+      log "account check: Rotur didn't answer; trying again next hour"
+      return
+    )
+    for id in gone (
+      removeAccount(id)
+      log "account check: removed a deleted account"
+    )
+    start += 1000
+  )
+)
+
+def accountSweepLoop() (
+  while true (
+    thread.sleep(3600000)
+    void try(sweepDeletedAccounts()) catch (
+      log "account check failed: " ++ _.message
+    )
+  )
+)

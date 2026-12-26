@@ -1,128 +1,165 @@
-import "osl/fs"
-import "osl/crypto"
-import "osl/env"
-import "osl/json"
-import "osl/requests"
-import "osl/serve"
-import "osl/url"
+// Scratch Theme: themes for MistWarp, TurboWarp, Scratch and other mods. One
+// server holds the themes (SQLite), turns them into what each mod takes, and
+// serves the web app.
+import "std:serve"
+import "std:db"
+import "std:json"
+import "std:result"
+import "std:fs"
+import "std:env"
+import "std:crypto"
+import "std:requests"
+import "std:url"
+import "std:math"
+import "std:regex"
+import "std:sync"
+import "std:thread"
+import "std:colors"
+import "std:date"
+import "std:process"
 
-import "go/encoding/json"
-import "go/html/template"
-import "go/time"
+import "./src/config.osl"
+import "./src/store.osl"
+import "./src/look.osl"
+import "./src/readers.osl"
+import "./src/exports.osl"
+import "./src/accounts.osl"
+import "./src/themes.osl"
+import "./src/reports.osl"
+import "./src/legacy.osl"
+import "./src/pages.osl"
 
-string themesDir = "data/themes/"
-string indexFile = themesDir ++ "theme-index.json"
-string usersDir = "data/users/"
-string sessionsDir = "data/sessions/"
-string ratingsDir = "data/ratings/"
-string downloadsDir = "data/downloads/"
-string reportsDir = "data/reports/"
-string reportsFile = reportsDir ++ "reports.json"
-string modsFile = "mods.json"
+migrate()
+importLegacy()
 
-object themeAuthorCache = {}
+type Handler = def(*serve.Context, Viewer) result<object, Failure>
 
-string appURL = env.getDefault("APP_URL", "http://localhost:5609")
-string port = env.getDefault("PORT", "5609")
-array adminUsers = ["mist"]
+// Runs a handler and answers with { ok: true, ... } or { ok: false, error }.
+// One that already wrote a file is left as it is.
+def runHandler(*serve.Context c, Viewer viewer, Handler fn) (
+  auto outcome = fn(c, viewer)
+  if c.isWritten() return
+  if outcome.isErr() (
+    Failure failure = outcome.unwrapErr()
+    c.json(failure.status, {ok: false, error: failure.message, code: failure.code})
+    return
+  )
+  object body = outcome.unwrap()
+  body.ok = true
+  c.json(200, body)
+)
 
-import "./storage.osl"
-import "./auth.osl"
-import "./middleware.osl"
-import "./handlers.osl"
-import "./reports.osl"
-import "./pages.osl"
-import "./utils.osl"
-import "./theme-converter.osl"
+def answer(*serve.Context c, Viewer viewer, Handler fn) (
+  void try(runHandler(c, viewer, fn)) catch (
+    log c.method() ++ " " ++ c.path() ++ " failed: " ++ _.message
+    if !c.isWritten() (
+      c.json(500, {ok: false, error: "something went wrong here; try again", code: "failed"})
+    )
+  )
+)
 
-ensureDirectories()
-rebuildIndexWithAccents()
+def open(Handler fn) def(*serve.Context) (
+  return def(*serve.Context c) -> (
+    answer(c, viewerOf(c), fn)
+  )
+)
 
-def applyMiddleWare(*serve.router r) (
-    r.use(corsMiddleware)
-    r.use(serve.maxBodySize(262144))
-    r.use(authMiddleware)
+def signedIn(Handler fn) def(*serve.Context) (
+  return def(*serve.Context c) -> (
+    Viewer viewer = viewerOf(c)
+    if viewer.id == "" (
+      c.json(401, {ok: false, error: "not authenticated", code: "signed_out"})
+      return
+    )
+    answer(c, viewer, fn)
+  )
+)
+
+def adminOnly(Handler fn) def(*serve.Context) (
+  return def(*serve.Context c) -> (
+    Viewer viewer = viewerOf(c)
+    if viewer.id == "" (
+      c.json(401, {ok: false, error: "not authenticated", code: "signed_out"})
+      return
+    )
+    if !viewer.admin (
+      c.json(403, {ok: false, error: "admin access required", code: "not_admin"})
+      return
+    )
+    answer(c, viewer, fn)
+  )
 )
 
 *serve.Router app = serve.new()
-
-app.setFuncMap({
-    "getScratchUserAvatarURL": getScratchUserAvatarURL,
-    "formatNumber": formatNumber,
-    "formatDate": formatDate,
-    "encodeURIComponent": encodeURIComponent,
-    "toJson": toJson,
-    "sub": sub,
-    "slugify": slugify,
-    "getModIconURL": getModIconURL,
-    "getPreviewURL": getPreviewURL,
-    "getPlatformName": getPlatformName,
-    "getPlatformIcon": getPlatformIcon,
-    "getModObject": getModObject,
-    "safeStyle": safeStyle,
-    "buildGradientFromColors": buildGradientFromColors,
-    "buildGradientFromAccent": buildGradientFromAccent,
-    "toLower": toLower,
-    "toUpper": toUpper,
-    "formatUsername": formatUsername,
-    "emptyStateData": emptyStateData,
-    "themeCardData": themeCardData
-})
-app.loadHTMLGlob("templates/**/*.html")
-app.static("/static", "./static")
-
-applyMiddleWare(app)
-
-app.GET("/", homePage)
-app.GET("/themes", themesPage)
-app.GET("/auth", authPage)
-app.GET("/about", aboutPage)
-app.GET("/logout", handleLogout)
-
-app.GET("/theme", themeDetailPage)
-app.GET("/themes/:username/:themename", themeDetailPageBySlug)
-app.GET("/upload", requireAuth, uploadThemePage)
-app.GET("/upload-success", requireAuth, uploadSuccessPage)
-app.GET("/profile", userProfilePage)
-app.GET("/my-themes", requireAuth, myThemesPage)
-app.GET("/likes", requireAuth, likedThemesPage)
-app.GET("/settings", requireAuth, settingsPage)
+app.use(serve.secureHeaders())
+// Any site can use the API. CORS allows no credentials, so another site can
+// act for someone only with a token they gave it.
+app.use(serve.cors("*", "GET, POST, PUT, DELETE, OPTIONS", "Content-Type, Authorization"))
+app.use(serve.maxBodySize(262144))
+app.use(fromOldAddress)
+app.views(publicDir)
 
 *serve.Router api = app.group("/api")
-applyMiddleWare(api)
-api.GET("/health", handleHealth)
-api.GET("/user", handleGetCurrentUser)
-api.GET("/auth", handleRoturAuth)
-api.POST("/auth", handleRoturAuth)
-api.GET("/mods", handleGetMods)
-api.GET("/logout", handleLogout)
-api.POST("/logout", handleLogout)
+api.get("/health", def(*serve.Context c) -> (
+  c.json(200, {ok: true, status: "healthy"})
+))
+api.post("/auth", open(handleSignIn))
+api.post("/logout", open(handleSignOut))
+api.get("/user", open(handleMe))
+api.get("/mods", open(handleMods))
 
-api.GET("/settings/download", requireAuth, handleDownloadAllThemes)
-api.DELETE("/settings/user-data", requireAuth, handleDeleteAllUserData)
+api.get("/themes", open(handleList))
+api.post("/theme", signedIn(handlePublish))
+api.get("/theme", open(handleTheme))
+api.put("/theme", signedIn(handleEdit))
+api.put("/theme/name", signedIn(handleEdit))
+api.delete("/theme", signedIn(handleDelete))
+api.get("/theme/download", open(handleDownload))
+api.get("/theme/export", open(handleDownload))
+api.post("/theme/detect-platform", open(handleDetect))
+api.get("/theme/downloads", open(handleDownloadCount))
+api.get("/theme/check-downloaded", signedIn(handleCheckDownloaded))
 
-api.GET("/themes", handleGetThemes)
-api.GET("/theme", handleGetTheme)
-api.GET("/theme/download", handleDownloadTheme)
-api.POST("/theme/detect-platform", handleDetectPlatform)
-api.GET("/theme/export", handleExportToPlatform)
+api.get("/ratings", open(handleRatings))
+api.post("/rate", signedIn(handleRate))
+api.get("/user/themes", open(handleUserThemes))
+api.get("/user/likes", signedIn(handleLikes))
+api.get("/settings/download", signedIn(handleMyData))
+api.delete("/settings/user-data", signedIn(handleDeleteData))
 
-api.POST("/theme", requireAuth, handleCreateTheme)
-api.PUT("/theme/name", requireAuth, handleUpdateThemeName)
-api.DELETE("/theme", requireAuth, handleDeleteTheme)
+api.post("/report", signedIn(handleReport))
+api.get("/admin/reports", adminOnly(handleReports))
+api.post("/admin/report/resolve", adminOnly(handleResolve))
+api.any("/{path...}", def(*serve.Context c) -> (
+  c.json(404, {ok: false, error: "no such endpoint", code: "not_found"})
+))
 
-api.GET("/ratings", handleGetRatings)
-api.POST("/rate", requireAuth, handleRateTheme)
+app.get("/styles/:id/:file", open(handleStyle))
+app.static("/assets", fs.joinPath(publicDir, "assets"))
+app.static("/mods", fs.joinPath(publicDir, "mods"))
+app.staticFile("/favicon.svg", fs.joinPath(publicDir, "favicon.svg"))
 
-api.GET("/theme/downloads", handleGetDownloadCount)
-api.GET("/theme/check-downloaded", requireAuth, handleCheckDownloaded)
+app.get("/", plainPage(""))
+app.get("/make", plainPage("Make a theme"))
+app.get("/supported-mods", plainPage("Supported mods"))
+app.get("/me", plainPage("Your themes"))
+app.get("/reports", plainPage("Reports"))
+app.get("/theme/:id", themePage)
+app.get("/by/:username", personPage)
 
-api.GET("/user/themes", handleGetUserThemes)
-api.GET("/user/likes", requireAuth, handleGetLikedThemesAPI)
+app.get("/theme", oldThemePage)
+app.get("/themes/:username/:name", oldNamedPage)
+app.get("/profile", oldProfilePage)
+app.get("/themes", goTo("/"))
+app.get("/auth", goTo("/"))
+app.get("/upload", goTo("/make"))
+app.get("/upload-success", goTo("/me"))
+app.get("/my-themes", goTo("/me"))
+app.get("/likes", goTo("/me"))
+app.get("/settings", goTo("/me"))
+app.get("/about", goTo("/supported-mods"))
+app.get("/{path...}", missingPage)
 
-api.POST("/report", requireAuth, handleCreateReport)
-api.GET("/admin/reports", requireAdmin, handleGetReports)
-api.POST("/admin/report/resolve", requireAdmin, handleResolveReport)
-
-log "WarpTheme listening on " ++ appURL
-app.serve(":" ++ port)
+void thread.new(accountSweepLoop)
+log "Scratch Theme listening on port " ++ port ++ " for " ++ appURL
+app.run(":" ++ port)

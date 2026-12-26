@@ -1,0 +1,204 @@
+{
+ "formats": {
+  "theme": {
+   "name": "Theme file",
+   "carries": [
+    "base",
+    "interface",
+    "accent",
+    "gradient",
+    "blockStyle",
+    "blocks",
+    "wallpaper",
+    "fonts",
+    "layout"
+   ]
+  },
+  "accent": {
+   "name": "Accent file",
+   "carries": [
+    "accent",
+    "gradient"
+   ]
+  },
+  "addons": {
+   "name": "Block colours file",
+   "carries": [
+    "blocks"
+   ]
+  },
+  "scratch-addons": {
+   "name": "Scratch Addons settings",
+   "carries": [
+    "base",
+    "interface",
+    "accent",
+    "blocks"
+   ]
+  },
+  "style": {
+   "name": "Style",
+   "carries": [
+    "base",
+    "interface",
+    "accent",
+    "gradient",
+    "wallpaper"
+   ]
+  },
+  "desktop-style": {
+   "name": "Style file",
+   "carries": [
+    "base",
+    "interface",
+    "accent",
+    "gradient",
+    "wallpaper"
+   ]
+  }
+ },
+ "mods": [
+  {
+   "id": "mistwarp",
+   "name": "MistWarp",
+   "home": "https://mistwarp.org",
+   "editor": "https://editor.mistwarp.org/",
+   "sites": [
+    "mistwarp.org"
+   ],
+   "formats": [
+    "theme"
+   ],
+   "tryUrl": "https://mistwarp.org?theme={DOWNLOAD_URL}"
+  },
+  {
+   "id": "turbowarp",
+   "name": "TurboWarp",
+   "home": "https://turbowarp.org",
+   "editor": "https://turbowarp.org/editor",
+   "sites": [
+    "turbowarp.org"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  },
+  {
+   "id": "turbowarp-desktop",
+   "name": "TurboWarp Desktop",
+   "home": "https://desktop.turbowarp.org",
+   "editor": "https://desktop.turbowarp.org",
+   "sites": [],
+   "formats": [
+    "desktop-style",
+    "addons"
+   ]
+  },
+  {
+   "id": "scratch",
+   "name": "Scratch",
+   "home": "https://scratch.mit.edu",
+   "editor": "https://scratch.mit.edu/projects/editor/",
+   "sites": [
+    "scratch.mit.edu"
+   ],
+   "formats": [
+    "scratch-addons"
+   ]
+  },
+  {
+   "id": "penguinmod",
+   "name": "PenguinMod",
+   "home": "https://penguinmod.com",
+   "editor": "https://studio.penguinmod.com/editor.html",
+   "sites": [
+    "studio.penguinmod.com"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ],
+   "fixedColours": true
+  },
+  {
+   "id": "nitrobolt",
+   "name": "NitroBolt",
+   "home": "https://nitrobolt.org",
+   "editor": "https://nitrobolt.org/editor",
+   "sites": [
+    "nitrobolt.org"
+   ],
+   "formats": [
+    "accent",
+    "style"
+   ]
+  },
+  {
+   "id": "bilup",
+   "name": "Bilup",
+   "home": "https://www.bilup.org",
+   "editor": "https://editor.bilup.org/editor",
+   "sites": [
+    "editor.bilup.org"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  },
+  {
+   "id": "astraeditor",
+   "name": "AstraEditor",
+   "home": "https://editors.astras.top/online/",
+   "editor": "https://editors.astras.top/online/editor.html",
+   "sites": [
+    "editors.astras.top"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  },
+  {
+   "id": "omniblocks",
+   "name": "OmniBlocks",
+   "home": "https://omniblocks.org",
+   "editor": "https://omniblocks.org/editor.html",
+   "sites": [
+    "omniblocks.org",
+    "omniblocks.github.io"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  },
+  {
+   "id": "02engine",
+   "name": "02Engine",
+   "home": "https://02engine.org",
+   "editor": "https://editor.02engine.org/",
+   "sites": [
+    "02engine.org"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  },
+  {
+   "id": "ampmod",
+   "name": "AmpMod",
+   "home": "https://ampmod.codeberg.page",
+   "editor": "https://ampmod.codeberg.page/editor",
+   "sites": [
+    "ampmod.codeberg.page"
+   ],
+   "formats": [
+    "style",
+    "addons"
+   ]
+  }
+ ]
+}

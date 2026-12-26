@@ -1,0 +1,67 @@
+// Reports about themes, and what the admins do with them.
+
+def reportOut(object found) object (
+  return {
+    id: found.id,
+    themeUuid: found.theme_id,
+    themeName: found.theme_name,
+    themeAuthor: found.theme_author,
+    reporter: found.reporter_id,
+    reporterName: found.reporter_name,
+    reason: found.reason,
+    createdAt: found.created_at,
+    status: found.status,
+    resolvedBy: found.resolved_by,
+    resolvedAt: found.resolved_at,
+    action: found.action
+  }
+)
+
+def handleReport(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object body = c.bodyJSON()
+  string reason = text(body.reason).strip()
+  if reason == "" return result.err(fail(400, "missing_reason", "a reason is required"))
+  if reason.len > 500 return result.err(fail(400, "long_reason", "reason is too long (max 500 characters)"))
+  object found = requiredTheme(text(body.uuid))!
+  if row("SELECT 1 AS yes FROM reports WHERE theme_id = ? AND reporter_id = ? AND status = 'open'", [found.id, viewer.id]) != null (
+    return result.err(fail(400, "already_reported", "you already have an open report for this theme"))
+  )
+  string id = "report-" ++ crypto.randomHex(8)
+  void writing(def() -> (
+    change(
+      "INSERT INTO reports (id, theme_id, theme_name, theme_author, reporter_id, reporter_name, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, found.id, found.name, found.author_id, viewer.id, viewer.username, reason, timestamp]
+    )
+    return result.ok(true)
+  )).unwrap()
+  return result.ok({id: id})
+)
+
+def handleReports(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  string status = c.query("status") ?? "open"
+  object[] reports = []
+  for found in rows("SELECT * FROM reports WHERE ? = 'all' OR status = ? ORDER BY created_at DESC", [status, status]) (
+    reports.append(reportOut(found))
+  )
+  return result.ok({reports: reports})
+)
+
+def handleResolve(*serve.Context c, Viewer viewer) result<object, Failure> (
+  object body = c.bodyJSON()
+  string action = text(body.action)
+  if action != "dismiss" and action != "delete-theme" return result.err(fail(400, "bad_action", "invalid action (dismiss or delete-theme)"))
+  object? found = row("SELECT * FROM reports WHERE id = ?", [text(body.id)])
+  if found == null return result.err(fail(404, "no_report", "report not found"))
+  if text(found.status) != "open" return result.err(fail(400, "resolved", "report is already resolved"))
+  void writing(def() -> (
+    if action == "delete-theme" (
+      change("DELETE FROM themes WHERE id = ?", [found.theme_id])
+      // Nothing is left to look at in the other reports about it.
+      change("UPDATE reports SET status = 'resolved', action = ?, resolved_by = ?, resolved_at = ? WHERE theme_id = ? AND status = 'open'", [action, viewer.id, timestamp, found.theme_id])
+    ) else (
+      change("UPDATE reports SET status = 'resolved', action = ?, resolved_by = ?, resolved_at = ? WHERE id = ?", [action, viewer.id, timestamp, found.id])
+    )
+    return result.ok(true)
+  )).unwrap()
+  return result.ok({})
+)

@@ -1,0 +1,105 @@
+// This service was called WarpTheme first, and kept everything in JSON files
+// under data/. This reads them into the database once, on the first start, and
+// leaves the files alone.
+
+def jsonIn(string dir) string[] (
+  string[] names = []
+  if !fs.isDir(dir) return names
+  for name in fs.readDir(dir).unwrap() (
+    if name.endsWith(".json") (
+      names.append(name.replace(".json", ""))
+    )
+  )
+  return names
+)
+
+// A file that can't be read stops the import, so nothing is left behind
+// unnoticed. One that isn't JSON is skipped and named in the log.
+def legacyFile(string kind, string name) object (
+  string path = fs.joinPath(dataDir, kind, name ++ ".json")
+  if !fs.exists(path) return {}
+  string raw = fs.readFile(path).unwrap()
+  auto parsed = json.parse(raw, {type: "object"})
+  if parsed.isErr() (
+    log "import: skipped " ++ path ++ ", which isn't JSON"
+    return {}
+  )
+  return parsed.unwrap().assert(object)
+)
+
+def legacyTime(any value, number fallback) number (
+  if typeof(value) == "number" return value.toNum()
+  auto parsed = date.parse(text(value))
+  if parsed.isErr() return fallback
+  return parsed.unwrap().unixMillis()
+)
+
+def importLegacy() (
+  if row("SELECT value FROM facts WHERE name = 'imported'", []) != null return
+  object counts = {users: 0, sessions: 0, themes: 0, ratings: 0, downloads: 0, reports: 0}
+  void writing(def() -> (
+    for id in jsonIn(fs.joinPath(dataDir, "users")) (
+      object user = legacyFile("users", id)
+      if text(user.username) != "" (
+        change("INSERT OR IGNORE INTO users (id, username, created_at) VALUES (?, ?, ?)", [id, text(user.username), legacyTime(user.createdAt, timestamp)])
+        counts.users += 1
+      )
+    )
+    for token in jsonIn(fs.joinPath(dataDir, "sessions")) (
+      object session = legacyFile("sessions", token)
+      number ends = legacyTime(session.createdAt, 0) + 604800000
+      if ends > timestamp (
+        change("INSERT OR IGNORE INTO sessions (token_hash, user_id, expires_at) SELECT ?, id, ? FROM users WHERE id = ?", [sessionHash(token), ends, text(session.userId)])
+        counts.sessions += 1
+      )
+    )
+    object index = asObject(legacyFile("themes", "theme-index").themes)
+    for id in jsonIn(fs.joinPath(dataDir, "themes")) (
+      object saved = if id == "theme-index" then {} else legacyFile("themes", id)
+      if typeof(saved.theme) == "object" and text(saved.author) != "" (
+        string author = text(saved.author)
+        string mod = text(saved.platform).toLower()
+        object look = legacyLook(asObject(saved.theme), mod)
+        if lostWallpaper(asObject(saved.theme), look) (
+          log "import: left out the wallpaper of theme " ++ id ++ ", which isn't a web address"
+        )
+        number created = legacyTime(asObject(index[id]).createdAt, legacyTime(saved.timestamp, timestamp))
+        change("INSERT OR IGNORE INTO users (id, username, created_at) VALUES (?, ?, ?)", [author, author, created])
+        change(
+          "INSERT INTO themes (id, author_id, name, description, made_for, look, hues, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [id, author, text(saved.name), text(saved.description), mod, json.stringify(look), hueNames(look), created, created]
+        )
+        counts.themes += 1
+        object ratings = asObject(legacyFile("ratings", id).userRatings)
+        for user in ratings.getKeys() (
+          string rating = text(ratings[user])
+          if user != "" and (rating == "like" or rating == "dislike") (
+            change("INSERT OR IGNORE INTO ratings (theme_id, user_id, rating) VALUES (?, ?, ?)", [id, user, rating])
+            counts.ratings += 1
+          )
+        )
+        for user in asArray(legacyFile("downloads", id).downloads) (
+          if text(user) == "" (
+            change("UPDATE themes SET anonymous_downloads = anonymous_downloads + 1 WHERE id = ?", [id])
+          ) else (
+            change("INSERT OR IGNORE INTO downloads (theme_id, user_id) VALUES (?, ?)", [id, text(user)])
+          )
+          counts.downloads += 1
+        )
+      )
+    )
+    for entry in asArray(legacyFile("reports", "reports").reports) (
+      object report = asObject(entry)
+      change(
+        "INSERT OR IGNORE INTO reports (id, theme_id, theme_name, theme_author, reporter_id, reporter_name, reason, status, action, resolved_by, created_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [text(report.id), text(report.themeUuid), text(report.themeName), text(report.themeAuthor), text(report.reporter), text(report.reporterName), text(report.reason), text(report.status), text(report.action), text(report.resolvedBy), legacyTime(report.createdAt, timestamp), legacyTime(report.resolvedAt, 0)]
+      )
+      counts.reports += 1
+    )
+    change("INSERT INTO facts (name, value) VALUES ('imported', ?)", [json.stringify(counts)])
+    return result.ok(true)
+  )).unwrap()
+  if counts.users.toNum() > 0 (
+    log "imported the old data: " ++ json.stringify(counts)
+  )
+)
