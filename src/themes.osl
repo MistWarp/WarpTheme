@@ -369,18 +369,22 @@ def handleEdit(*serve.Context c, Viewer viewer) result<object, Failure> (
   return result.ok({})
 )
 
-def removeTheme(string id) (
-  void writing(def() -> (
-    change("DELETE FROM themes WHERE id = ?", [id])
-    return result.ok(true)
-  )).unwrap()
-  picturesChanged()
-)
 
 def handleDelete(*serve.Context c, Viewer viewer) result<object, Failure> (
   object found = requiredTheme(c.query("uuid") ?? "")!
   if text(found.author_id) != viewer.id and !viewer.admin return result.err(fail(403, "not_yours", "not authorized"))
-  removeTheme(text(found.id))
+  void writing(def() -> (
+    change("DELETE FROM themes WHERE id = ?", [found.id])
+    // An author can't settle reports about them by deleting the theme.
+    if viewer.admin (
+      settleReportsOf(text(found.id), viewer.id)
+    )
+    return result.ok(true)
+  )).unwrap()
+  picturesChanged()
+  if viewer.admin (
+    syncReportsSoon()
+  )
   return result.ok({})
 )
 

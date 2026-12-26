@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { ArrowLeft, Download, Flag, Heart, Paintbrush, Pencil, Trash2 } from "lucide-preact";
+import { ArrowLeft, ChevronDown, Download, Flag, Heart, Paintbrush, Pencil, Trash2 } from "lucide-preact";
 import { EditorPreview } from "../components/EditorPreview";
 import { UseIt } from "../components/UseIt";
 import { Avatar, CopyButton, count, Dialog, Problem, useAction, useLoad, useTitle, when } from "../components/ui";
@@ -8,10 +8,12 @@ import { call, get, like } from "../lib/api";
 import type { Theme } from "../lib/api";
 import { useMod } from "../lib/choice";
 import { lookIn } from "../lib/mods";
+import { reasonOf, reasons } from "../lib/reports";
 import { navigate } from "../lib/router";
 import { Missing } from "./Missing";
 
 function ReportDialog({ theme, onClose }: { theme: Theme; onClose: () => void }) {
+  const [category, setCategory] = useState("");
   const [reason, setReason] = useState("");
   const [sent, setSent] = useState(false);
   const send = useAction();
@@ -28,15 +30,30 @@ function ReportDialog({ theme, onClose }: { theme: Theme; onClose: () => void })
         onSubmit={(event) => {
           event.preventDefault();
           void send.run(async () => {
-            await call("POST", "/report", { uuid: theme.uuid, reason });
+            await call("POST", "/report", { uuid: theme.uuid, category, reason });
             setSent(true);
           });
         }}
       >
-        <label class="field">
+        <div class="field">
           What's wrong with it?
-          <textarea rows={4} maxLength={500} required value={reason} onInput={(event) => setReason(event.currentTarget.value)} />
+          <span class="select">
+            <select aria-label="What's wrong with it?" required value={category} onChange={(event) => setCategory(event.currentTarget.value)}>
+              <option value="" disabled>Pick a reason</option>
+              {reasons.filter((each) => !each.urgent).map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
+              <optgroup label="Urgent">
+                {reasons.filter((each) => each.urgent).map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
+              </optgroup>
+            </select>
+            <ChevronDown size={16} aria-hidden />
+          </span>
+        </div>
+        {reasonOf(category)?.urgent && <p role="status">Rotur's safety team sees this straight away. If someone is in danger right now, contact your local emergency services.</p>}
+        <label class="field">
+          {category === "other" ? "Details" : "Details (optional)"}
+          <textarea rows={4} maxLength={500} required={category === "other"} placeholder="For example, whether it's the name, the description or the wallpaper" value={reason} onInput={(event) => setReason(event.currentTarget.value)} />
         </label>
+        <p class="dim">This goes to MistWarp's moderators through Rotur, with your name. The theme's author isn't told who sent it.</p>
         <Problem message={send.problem} />
         <div class="row">
           <button class="button main" disabled={send.busy}>Send report</button>

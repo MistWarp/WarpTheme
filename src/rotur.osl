@@ -1,0 +1,41 @@
+// Acting as MistWarp's Rotur app. Rotur's API lets the services beside it use
+// the secret they share, and only straight over this machine's own loopback
+// address, so the secret is never sent anywhere else.
+
+const<string> ROTUR_APP = "mistwarp"
+
+string roturLocalURL = env.get("ROTUR_LOCAL_API_URL", "http://127.0.0.1:5602")
+string roturServiceSecret = env.get("ROTUR_SERVICE_SECRET", "").strip()
+
+// status is 0 when Rotur didn't answer.
+struct RoturReply (
+  int status = 0
+  object data = {}
+)
+
+def roturAppReady() boolean (
+  return roturServiceSecret != "" and regex.match("^http://(127[.]0[.]0[.]1|localhost):[0-9]+$", roturLocalURL)
+)
+
+def roturApp(string method, string path, object body) RoturReply (
+  if !roturAppReady() return RoturReply()
+  string address = roturLocalURL ++ "/v2/apps/" ++ ROTUR_APP ++ path
+  // Following a redirect would take the secret along to wherever it points.
+  object options = {timeout: 10000, redirects: false, maxBytes: 67108864, headers: {"X-Rotur-Service-Secret": roturServiceSecret, "X-Rotur-App": ROTUR_APP}}
+  object resp = {}
+  if method == "POST" (
+    options.json = body
+    resp = requests.post(address, options) catch (
+      return RoturReply()
+    )
+  ) else (
+    resp = requests.get(address, options) catch (
+      return RoturReply()
+    )
+  )
+  int status = resp.status.toNum().toInt()
+  object data = json.parse(text(resp.body), {type: "object"}) catch (
+    return RoturReply(status = status)
+  )
+  return RoturReply(status = status, data = data)
+)

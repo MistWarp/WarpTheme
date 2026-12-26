@@ -27,6 +27,7 @@ import "./src/exports.osl"
 import "./src/accounts.osl"
 import "./src/themes.osl"
 import "./src/pictures.osl"
+import "./src/rotur.osl"
 import "./src/reports.osl"
 import "./src/legacy.osl"
 import "./src/pages.osl"
@@ -165,6 +166,7 @@ app.get("/about", goTo("/supported-mods"))
 app.get("/{path...}", missingPage)
 
 void thread.new(accountSweepLoop)
+void thread.new(reportLoop)
 picturesChanged()
 log "Scratch Theme listening on port " ++ port ++ " for " ++ appURL
 app.run(":" ++ port)

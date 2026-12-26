@@ -1,4 +1,24 @@
-// Reports about themes, and what the admins do with them.
+// Reports about themes. Each is kept here first and then filed with Rotur, in
+// MistWarp's reports. An admin settling one here settles it there, and the
+// other way round.
+
+const<int> MAX_REPORTS_A_DAY = 20
+// Reports Rotur still has to hear something about, and the ones it refused that
+// nobody has looked at.
+const<string> UNFINISHED = "(rotur IN ('waiting', 'sending') OR rotur_outcome != '' OR (rotur = 'refused' AND status = 'open'))"
+
+number reportRetryMs = env.get("REPORT_RETRY_MS", "60000").toNum()
+*sync.Lock reportLock = sync.newLock()
+*sync.Lock queueLock = sync.newLock()
+boolean syncQueued = false
+
+def reportReason(string id) object? (
+  for entry in asArray(reportData.reasons) (
+    object reason = asObject(entry)
+    if text(reason.id) == id return reason
+  )
+  return null
+)
 
 def reportOut(object found) object (
   return {
@@ -6,44 +26,114 @@ def reportOut(object found) object (
     themeUuid: found.theme_id,
     themeName: found.theme_name,
     themeAuthor: found.theme_author,
+    themeUp: found.theme_up == 1,
     reporter: found.reporter_id,
     reporterName: found.reporter_name,
+    category: found.category,
     reason: found.reason,
+    snapshot: found.snapshot,
     createdAt: found.created_at,
     status: found.status,
     resolvedBy: found.resolved_by,
     resolvedAt: found.resolved_at,
-    action: found.action
+    action: found.action,
+    rotur: found.rotur,
+    escalated: found.escalated == 1
   }
+)
+
+// The theme as it is now, for whoever reads the report after it has changed.
+// The report's ID comes first: it's how a report Rotur already has is known.
+// Rotur cuts what's past 4000 characters, so what matters least is last.
+def reportSnapshot(string id, object theme) string (
+  object look = lookOf(theme)
+  string[] lines = [
+    "Scratch Theme " ++ id,
+    appURL ++ "/theme/" ++ text(theme.id),
+    "Name: " ++ text(theme.name),
+    "Made by: " ++ text(theme.username)
+  ]
+  string wallpaper = text(asObject(look.wallpaper).url)
+  if wallpaper != "" (
+    lines.append("Wallpaper: " ++ wallpaper)
+  )
+  string words = oneLine(text(theme.description))
+  if words != "" (
+    lines.append("Description: " ++ words)
+  )
+  object fonts = asObject(look.fonts)
+  array names = asArray(fonts.system).concat(asArray(fonts.google))
+  if names.len > 0 (
+    lines.append("Fonts: " ++ names.join(", "))
+  )
+  return lines.join("\n")
 )
 
 def handleReport(*serve.Context c, Viewer viewer) result<object, Failure> (
   object body = c.bodyJSON()
   string reason = text(body.reason).strip()
-  if reason == "" return result.err(fail(400, "missing_reason", "a reason is required"))
+  string category = text(body.category ?? "other")
+  if reportReason(category) == null return result.err(fail(400, "bad_category", "pick what's wrong from the list"))
+  if reason == "" and category == "other" return result.err(fail(400, "missing_reason", "say what's wrong with it"))
   if reason.len > 500 return result.err(fail(400, "long_reason", "reason is too long (max 500 characters)"))
   object found = requiredTheme(text(body.uuid))!
-  if row("SELECT 1 AS yes FROM reports WHERE theme_id = ? AND reporter_id = ? AND status = 'open'", [found.id, viewer.id]) != null (
-    return result.err(fail(400, "already_reported", "you already have an open report for this theme"))
-  )
+  if text(found.author_id) == viewer.id return result.err(fail(400, "own_theme", "you can't report your own theme"))
   string id = "report-" ++ crypto.randomHex(8)
+  string snapshot = reportSnapshot(id, found)
+  // Kept apart from the reports, so removing your data doesn't start the day again.
+  string who = crypto.sha256("report:" ++ viewer.id)
+  string refused = ""
   void writing(def() -> (
+    // Checked inside the transaction, so two quick presses can't both pass.
+    if row("SELECT 1 AS yes FROM themes WHERE id = ?", [found.id]) == null (
+      refused = "gone"
+      return result.ok(false)
+    )
+    if row("SELECT 1 AS yes FROM reports WHERE theme_id = ? AND reporter_id = ? AND status = 'open'", [found.id, viewer.id]) != null (
+      refused = "already_reported"
+      return result.ok(false)
+    )
+    change("DELETE FROM report_times WHERE at <= ?", [timestamp - 86400000])
+    number today = asObject(row("SELECT COUNT(*) AS n FROM report_times WHERE who = ?", [who])).n.toNum()
+    if today >= MAX_REPORTS_A_DAY (
+      refused = "too_many"
+      return result.ok(false)
+    )
+    change("INSERT INTO report_times (who, at) VALUES (?, ?)", [who, timestamp])
     change(
-      "INSERT INTO reports (id, theme_id, theme_name, theme_author, reporter_id, reporter_name, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, found.id, found.name, found.author_id, viewer.id, viewer.username, reason, timestamp]
+      "INSERT INTO reports (id, theme_id, theme_name, theme_author, reporter_id, reporter_name, category, reason, snapshot, rotur, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
+      [id, found.id, found.name, found.author_id, viewer.id, viewer.username, category, reason, snapshot, timestamp]
     )
     return result.ok(true)
   )).unwrap()
+  if refused == "gone" return result.err(noTheme)
+  if refused == "already_reported" return result.err(fail(400, "already_reported", "you already have an open report for this theme"))
+  if refused == "too_many" return result.err(fail(429, "too_many_reports", "you've sent a lot of reports today; try again tomorrow"))
+  syncReportsSoon()
   return result.ok({id: id})
 )
 
 def handleReports(*serve.Context c, Viewer _viewer) result<object, Failure> (
   string status = c.query("status") ?? "open"
   object[] reports = []
-  for found in rows("SELECT * FROM reports WHERE ? = 'all' OR status = ? ORDER BY created_at DESC", [status, status]) (
+  for found in rows("SELECT r.*, EXISTS (SELECT 1 FROM themes t WHERE t.id = r.theme_id) AS theme_up FROM reports r WHERE ? = 'all' OR r.status = ? ORDER BY r.created_at DESC", [status, status]) (
     reports.append(reportOut(found))
   )
   return result.ok({reports: reports})
+)
+
+// Settles open reports, inside a transaction. The ones Rotur has, or will
+// have, are settled there next.
+def settleReports(string where, any[] params, string action, string by) (
+  any[] all = [action, by, timestamp, if action == "dismiss" then "dismissed" else "resolved"]
+  for param in params (
+    all.append(param)
+  )
+  change("UPDATE reports SET status = 'resolved', action = ?, resolved_by = ?, resolved_at = ?, rotur_outcome = CASE WHEN rotur IN ('waiting', 'sending', 'filed') THEN ? ELSE '' END WHERE status = 'open' AND " ++ where, all)
+)
+
+def settleReportsOf(string themeId, string by) (
+  settleReports("theme_id = ?", [themeId], "delete-theme", by)
 )
 
 def handleResolve(*serve.Context c, Viewer viewer) result<object, Failure> (
@@ -57,12 +147,256 @@ def handleResolve(*serve.Context c, Viewer viewer) result<object, Failure> (
     if action == "delete-theme" (
       change("DELETE FROM themes WHERE id = ?", [found.theme_id])
       // Nothing is left to look at in the other reports about it.
-      change("UPDATE reports SET status = 'resolved', action = ?, resolved_by = ?, resolved_at = ? WHERE theme_id = ? AND status = 'open'", [action, viewer.id, timestamp, found.theme_id])
+      settleReportsOf(text(found.theme_id), viewer.id)
     ) else (
-      change("UPDATE reports SET status = 'resolved', action = ?, resolved_by = ?, resolved_at = ? WHERE id = ?", [action, viewer.id, timestamp, found.id])
+      settleReports("id = ?", [found.id], if text(found.rotur) == "settled" then "rotur" else action, viewer.id)
     )
     return result.ok(true)
   )).unwrap()
   picturesChanged()
+  syncReportsSoon()
   return result.ok({})
+)
+
+// ---------- Rotur ----------
+
+def markReport(string id, string columns, any[] params) (
+  any[] all = []
+  for param in params (
+    all.append(param)
+  )
+  all.append(id)
+  void writing(def() -> (
+    change("UPDATE reports SET " ++ columns ++ " WHERE id = ?", all)
+    return result.ok(true)
+  )).unwrap()
+)
+
+// The reports Rotur has for MistWarp, or null when it didn't say.
+def reportsAtRotur() object[]? (
+  RoturReply reply = roturApp("GET", "/reports?status=all", {})
+  if reply.status != 200 or typeof(reply.data.reports) != "array" (
+    log "reports: couldn't read what Rotur has (" ++ reply.status.toStr() ++ ")"
+    return null
+  )
+  object[] found = []
+  for entry in asArray(reply.data.reports) (
+    found.append(asObject(entry))
+  )
+  return found
+)
+
+def filedAs(string id, string roturId, boolean escalated) (
+  markReport(id, "rotur = 'filed', rotur_id = ?, escalated = ?", [roturId, if escalated then 1 else 0])
+)
+
+// The person's report about the same theme that Rotur is still looking at.
+def sameAtRotur(object report) object? (
+  object[]? there = reportsAtRotur()
+  if there == null return null
+  for entry in there (
+    string status = text(entry.status)
+    if text(entry.target_id) == "theme:" ++ text(report.theme_id) and text(asObject(entry.reporter).id) == text(report.reporter_id) and (status == "open" or status == "escalated") (
+      return entry
+    )
+  )
+  return null
+)
+
+// It's one report per person per theme at Rotur too, so another shares the one
+// that's open there. Never sent without their name instead: that would let one
+// person send any number.
+def shareReport(object report, object reason, string words) boolean (
+  string id = text(report.id)
+  object? same = sameAtRotur(report)
+  if same == null (
+    // They sent it on Rotur itself, which doesn't say who did. Rotur takes this
+    // one when that's settled, so there's no hurry.
+    markReport(id, "rotur = 'waiting', rotur_tried_at = ?", [timestamp + 3600000])
+    return true
+  )
+  string roturId = text(same.id)
+  boolean escalated = same.escalated == true
+  if row("SELECT 1 AS yes FROM reports WHERE rotur_id = ? AND rotur_outcome != ''", [roturId]) != null (
+    // Already settled here, and Rotur is about to hear. This one is new.
+    markReport(id, "rotur = 'waiting'", [])
+    return true
+  )
+  if reason.urgent == true and !escalated (
+    RoturReply reply = roturApp("POST", "/reports/" ++ inPath(roturId) ++ "/escalate", {note: "Reported again as " ++ text(reason.category) ++ ": " ++ words})
+    if reply.status != 200 (
+      markReport(id, "rotur = 'waiting'", [])
+      return reply.status != 0
+    )
+    escalated = true
+  )
+  filedAs(id, roturId, escalated)
+  return true
+)
+
+// Files one report, and says whether Rotur is answering. A try that got no
+// answer may still have arrived, so the next one looks for it in there first.
+def fileReport(object report, object[]? there) boolean (
+  string id = text(report.id)
+  if text(report.rotur) == "sending" (
+    if there == null return true
+    for entry in there (
+      if text(entry.snapshot).startsWith("Scratch Theme " ++ id ++ "\n") (
+        filedAs(id, text(entry.id), entry.escalated == true)
+        return true
+      )
+    )
+  )
+  object reason = asObject(reportReason(text(report.category)))
+  string words = text(report.reason)
+  if words == "" (
+    words = text(reason.label)
+  ) else if reason.category != reason.id (
+    words = text(reason.label) ++ ": " ++ words
+  )
+  object request = {
+    target_type: "content",
+    target_id: "theme:" ++ text(report.theme_id),
+    target_user: report.theme_author,
+    category: reason.category,
+    reason: words,
+    snapshot: report.snapshot
+  }
+  if text(report.reporter_id) != "" (
+    request.reporter = report.reporter_id
+  )
+  markReport(id, "rotur = 'sending', rotur_tried_at = ?", [timestamp])
+  RoturReply reply = roturApp("POST", "/reports", request)
+  if reply.status == 400 and request.contains("reporter") and text(reply.data.error).contains("reporter") (
+    // Rotur names a reporter only when they've used MistWarp.
+    request.delete("reporter")
+    reply = roturApp("POST", "/reports", request)
+  )
+  if reply.status == 201 and text(reply.data.report_id) != "" (
+    filedAs(id, text(reply.data.report_id), reply.data.escalated == true)
+    return true
+  )
+  if reply.status == 409 return shareReport(report, reason, words)
+  if reply.status == 400 or (reply.status == 404 and text(reply.data.error).contains("target_user")) (
+    markReport(id, "rotur = 'refused', rotur_outcome = ''", [])
+    log "report: Rotur refused one, so it's only here (" ++ reply.status.toStr() ++ ")"
+    return true
+  )
+  if reply.status >= 400 and reply.status < 500 (
+    // Rotur turned it away, so there's nothing to look for next time.
+    markReport(id, "rotur = 'waiting'", [])
+  )
+  log "report: Rotur didn't take one yet (" ++ reply.status.toStr() ++ "); trying again soon"
+  return reply.status != 0
+)
+
+def tellOutcomes() (
+  for report in rows("SELECT id, rotur_id, rotur_outcome FROM reports WHERE rotur = 'filed' AND rotur_outcome != ''", []) (
+    RoturReply reply = roturApp("POST", "/reports/" ++ inPath(text(report.rotur_id)) ++ "/resolve", {outcome: report.rotur_outcome})
+    if reply.status == 0 return
+    // 409 is one Rotur's own staff are looking at, and 404 can be one it no longer has.
+    if reply.status == 200 or reply.status == 409 or (reply.status == 404 and text(reply.data.error).contains("report not found")) (
+      markReport(text(report.id), "rotur_outcome = ''", [])
+    )
+  )
+)
+
+// Brings back what was decided in Rotur. When something was done about the
+// theme but it's still up, the report stays open here until an admin looks.
+def readDecisions() (
+  object[] waiting = rows("SELECT id, rotur_id, escalated FROM reports WHERE rotur = 'filed' AND status = 'open'", [])
+  if waiting.len == 0 return
+  object[]? there = reportsAtRotur()
+  if there == null return
+  object known = {}
+  for entry in there (
+    known[text(entry.id)] = entry
+  )
+  for report in waiting (
+    if known.contains(text(report.rotur_id)) (
+      object entry = asObject(known[text(report.rotur_id)])
+      string status = text(entry.status)
+      boolean acted = status == "resolved" or text(entry.outcome) == "action_taken"
+      boolean cleared = status == "dismissed" or text(entry.outcome) == "no_action"
+      if acted or cleared (
+        void writing(def() -> (
+          string open = " WHERE id = ? AND status = 'open'"
+          if acted (
+            change("UPDATE reports SET rotur = 'settled'" ++ open, [report.id])
+            open ++= " AND NOT EXISTS (SELECT 1 FROM themes WHERE id = reports.theme_id)"
+          )
+          change("UPDATE reports SET rotur = 'settled', status = 'resolved', action = ?, resolved_by = ?, resolved_at = ?" ++ open,
+            [if acted then "rotur" else "dismiss", text(asObject(entry.resolved_by).id), timestamp, report.id])
+          return result.ok(true)
+        )).unwrap()
+      ) else if entry.escalated == true and report.escalated != 1 (
+        markReport(text(report.id), "escalated = 1", [])
+      )
+    )
+  )
+)
+
+// Reports by or about someone who removed their data here go once they're finished.
+def dropFinishedReports() (
+  void writing(def() -> (
+    change("DELETE FROM report_times WHERE at <= ?", [timestamp - 86400000])
+    change("DELETE FROM reports WHERE rotur != '' AND NOT " ++ UNFINISHED ++ " AND (reporter_id = '' OR theme_author NOT IN (SELECT id FROM users))", [])
+    return result.ok(true)
+  )).unwrap()
+)
+
+def syncReports() (
+  if !roturAppReady() return
+  reportLock.lock()
+  defer reportLock.unlock()
+  queueLock.lock()
+  syncQueued = false
+  queueLock.unlock()
+  // Settled ones first, so Rotur doesn't take a new report for the old one again.
+  tellOutcomes()
+  object[] ready = rows("SELECT id, rotur FROM reports WHERE rotur IN ('waiting', 'sending') AND rotur_tried_at <= ? ORDER BY created_at", [timestamp - reportRetryMs])
+  object[]? there = null
+  for found in ready (
+    if text(found.rotur) == "sending" and there == null (
+      there = reportsAtRotur()
+      if there == null break
+    )
+  )
+  for found in ready (
+    // Read again, in case who sent it has removed their data since.
+    object? report = row("SELECT * FROM reports WHERE id = ?", [found.id])
+    if report != null and !fileReport(report, there) return
+    // Before the next one, which may be a new report about the same theme.
+    tellOutcomes()
+  )
+  readDecisions()
+  dropFinishedReports()
+)
+
+def trySyncReports() (
+  void try(syncReports()) catch (
+    log "reports: filing them with Rotur failed: " ++ _.message
+  )
+)
+
+// Several asked for before the first has begun are one.
+def syncReportsSoon() (
+  if !roturAppReady() return
+  queueLock.lock()
+  boolean first = !syncQueued
+  syncQueued = true
+  queueLock.unlock()
+  if first (
+    void thread.new(trySyncReports)
+  )
+)
+
+def reportLoop() (
+  if !roturAppReady() (
+    log "reports: ROTUR_SERVICE_SECRET isn't set, or ROTUR_LOCAL_API_URL isn't on this machine, so reports wait here"
+  )
+  while true (
+    trySyncReports()
+    thread.sleep(reportRetryMs)
+  )
 )

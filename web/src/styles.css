@@ -88,6 +88,7 @@ footer p + p { display: flex; gap: 18px; }
 .bar .problem { max-width: 1180px; margin: 0 auto; padding: 8px 24px; color: #fff; }
 .field { display: grid; gap: 6px; font-weight: 600; }
 .field input, .field textarea, .search input { width: 100%; min-height: 40px; padding: 9px 13px; border: 0; border-radius: var(--radius); background: var(--field); font-weight: 400; }
+.field .select select { background: var(--field); font-weight: 400; }
 .field textarea { resize: vertical; }
 .select { position: relative; display: inline-flex; align-items: center; }
 .select select { appearance: none; width: 100%; min-height: 40px; padding: 0 34px 0 13px; border: 0; border-radius: var(--radius); background: var(--raised); font-weight: 600; cursor: pointer; }
@@ -151,6 +152,10 @@ section + section { margin-top: 48px; }
 section > .head { margin-bottom: 18px; }
 .reports { list-style: none; margin-top: 16px; }
 .reports li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 30px; padding: 18px 0; border-top: 1px solid var(--border); }
+.reports .about { display: grid; flex: 1 1 320px; gap: 4px; min-width: 0; }
+.reports .said { white-space: pre-line; overflow-wrap: anywhere; }
+.reports + h2 { margin-top: 36px; }
+.reports summary { cursor: pointer; }
 
 /* ---------- mods ---------- */
 table { width: 100%; margin-top: 24px; border-collapse: collapse; }

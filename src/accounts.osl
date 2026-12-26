@@ -111,7 +111,9 @@ def removeAccount(string userId) (
   void writing(def() -> (
     change("DELETE FROM ratings WHERE user_id = ?", [userId])
     change("DELETE FROM downloads WHERE user_id = ?", [userId])
-    change("DELETE FROM reports WHERE reporter_id = ? OR theme_author = ?", [userId, userId])
+    // Reports that aren't finished stay until they are, without who sent them.
+    change("DELETE FROM reports WHERE (reporter_id = ? OR theme_author = ?) AND NOT " ++ UNFINISHED, [userId, userId])
+    change("UPDATE reports SET reporter_id = '', reporter_name = '' WHERE reporter_id = ?", [userId])
     change("DELETE FROM users WHERE id = ?", [userId])
     return result.ok(true)
   )).unwrap()
