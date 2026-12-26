@@ -1,7 +1,7 @@
 import { useTitle } from "../components/ui";
 
 export function Missing() {
-  useTitle("Not found");
+  useTitle("Page not found");
   return (
     <main class="wide empty">
       <h1>There's nothing here</h1>
