@@ -12,7 +12,9 @@
     "blocks",
     "wallpaper",
     "fonts",
-    "layout"
+    "layout",
+    "menuBarText",
+    "darkMenuBarText"
    ]
   },
   "accent": {
@@ -37,7 +39,8 @@
     "interface",
     "accent",
     "blockStyle",
-    "blocks"
+    "blocks",
+    "darkMenuBarText"
    ]
   },
   "style": {
@@ -48,7 +51,9 @@
     "interface",
     "accent",
     "gradient",
-    "wallpaper"
+    "wallpaper",
+    "menuBarText",
+    "darkMenuBarText"
    ]
   },
   "desktop-style": {
@@ -59,7 +64,9 @@
     "interface",
     "accent",
     "gradient",
-    "wallpaper"
+    "wallpaper",
+    "menuBarText",
+    "darkMenuBarText"
    ]
   }
  },
@@ -99,7 +106,8 @@
    "formats": [
     "addons",
     "desktop-style"
-   ]
+   ],
+   "usualFormat": "desktop-style"
   },
   {
    "id": "scratch",
@@ -170,7 +178,9 @@
      "blockStyle",
      "wallpaper",
      "fonts",
-     "layout"
+     "layout",
+     "menuBarText",
+     "darkMenuBarText"
     ]
    },
    "addonsMenu": "Edit",

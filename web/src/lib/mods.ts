@@ -1,9 +1,10 @@
 /* Which mods take themes, and how much of one comes across in each. */
 
 import data from "../../../shared/mods.json";
+import { palette } from "./look";
 import type { Look } from "./look";
 
-export type Part = "base" | "midnight" | "interface" | "accent" | "gradient" | "blocks" | "blockStyle" | "wallpaper" | "fonts" | "layout";
+export type Part = "base" | "midnight" | "interface" | "accent" | "gradient" | "menuBarText" | "darkMenuBarText" | "blocks" | "blockStyle" | "wallpaper" | "fonts" | "layout";
 export type FormatId = "theme" | "accent" | "addons" | "scratch-addons" | "style" | "desktop-style";
 export interface Mod {
   id: string;
@@ -35,13 +36,15 @@ export interface NamedPart {
 }
 
 /* The files that bring these parts into a mod, each with the parts it adds to
-   the ones before it. A file that adds nothing isn't needed. */
-export function waysFor(mod: Mod, parts: NamedPart[]): { format: FormatId; adds: NamedPart[] }[] {
+   the ones before it. A file that adds nothing isn't needed, and one that
+   brings the parts before it too is enough by itself. */
+export function waysFor(mod: Mod, parts: NamedPart[]): { format: FormatId; adds: NamedPart[]; enough: boolean }[] {
   const done = new Set<Part>();
   return mod.formats.flatMap((format) => {
+    const enough = [...done].every((part) => carriesOf(mod, format).includes(part));
     const adds = parts.filter(({ part }) => carriesOf(mod, format).includes(part) && !done.has(part));
     adds.forEach(({ part }) => done.add(part));
-    return adds.length > 0 ? [{ format, adds }] : [];
+    return adds.length > 0 ? [{ format, adds, enough }] : [];
   });
 }
 
@@ -64,6 +67,8 @@ export function lookIn(look: Look, mod: Mod): Look {
 export function partsOf(look: Look): NamedPart[] {
   const parts: NamedPart[] = [{ part: "accent", name: "Accent colour" }];
   if (look.gradient) parts.push({ part: "gradient", name: "Menu bar gradient" });
+  /* Mods write in white on the menu bar, and some do it on a pale accent too. */
+  if (palette(look).menuBarText.toLowerCase() !== "#ffffff") parts.push({ part: look.menuBar.text ? "menuBarText" : "darkMenuBarText", name: "Menu bar text" });
   if (look.base === "dark") parts.push({ part: "base", name: "Dark interface" });
   if (look.base === "midnight") parts.push({ part: "midnight", name: "Midnight interface" });
   if (Object.keys(look.ui).length > 0) parts.push({ part: "interface", name: "Interface colours" });
@@ -78,6 +83,7 @@ export const PART_NAMES: NamedPart[] = [
   { part: "accent", name: "Accent colour" },
   { part: "base", name: "Light or dark" },
   { part: "gradient", name: "Gradient" },
+  { part: "menuBarText", name: "Menu bar text" },
   { part: "interface", name: "Interface colours" },
   { part: "blocks", name: "Block colours" },
   { part: "wallpaper", name: "Wallpaper" },

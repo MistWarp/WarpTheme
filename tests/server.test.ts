@@ -206,19 +206,31 @@ test("every way the site offers has a file, and older links still have theirs", 
       const path = format === "style" ? `/styles/${uuids[0]}/${id}.user.css` : `/api/theme/download?uuid=${uuids[0]}&platform=${id}&format=${format}`;
       expect([id, format, (await fetch(base + path)).status]).toEqual([id, format, 200]);
     }
+  const usual = (id: string) => fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=${id}`).then((response) => response.text());
+  expect(await usual("turbowarp-desktop")).toStartWith(":root {");
+  expect(JSON.parse(await usual("turbowarp")).addons).toBeDefined();
+  expect(JSON.parse(await usual("bilup")).themes[0].name).toBe("Every way");
   expect(await fetch(`${base}/styles/${uuids[0]}/bilup.user.css`).then((response) => response.text())).toContain('domain("com.bilup.org"), domain("editor.bilup.org")');
 });
 
 test("an extension is only asked for when a theme has parts nothing built in takes", () => {
   const look = { ...full, layout: {} } as unknown as Look;
-  const plain = { ...look, gradient: null, ui: {}, blocks: { style: "three", colors: {} }, wallpaper: { ...look.wallpaper, url: "" }, fonts: { system: [], google: [] } } as Look;
+  const plain = { ...look, gradient: null, menuBar: { text: "", align: "left" }, ui: {}, blocks: { style: "three", colors: {} }, wallpaper: { ...look.wallpaper, url: "" }, fonts: { system: [], google: [] } } as Look;
   const ways = (id: string, of: Look) => waysFor(mods.find((mod) => mod.id === id)!, partsOf(of)).map(({ format, adds }) => [format, ...adds.map((entry) => entry.part)]);
   expect(ways("bilup", plain)).toEqual([["theme", "accent", "base"]]);
   expect(ways("ampmod", plain)).toEqual([["addons", "accent", "base"]]);
   expect(ways("nitrobolt", plain)).toEqual([["accent", "accent", "base"]]);
   expect(ways("turbowarp", plain)).toEqual([["style", "accent", "base"]]);
   expect(ways("nitrobolt", { ...plain, base: "midnight" })).toEqual([["accent", "accent"], ["style", "midnight"]]);
-  expect(ways("bilup", look)).toEqual([["theme", "accent", "gradient", "base", "wallpaper", "fonts"], ["addons", "blocks"], ["style", "interface"]]);
+  const enough = (id: string) => waysFor(mods.find((mod) => mod.id === id)!, partsOf({ ...plain, gradient: look.gradient, wallpaper: look.wallpaper })).map((way) => way.enough);
+  expect(enough("ampmod")).toEqual([true, true]);
+  expect(waysFor(mods.find((mod) => mod.id === "turbowarp")!, partsOf(look)).map((way) => way.enough)).toEqual([true, false]);
+  const words = { ...plain, menuBar: { text: "#ffcc00", align: "left" } } as Look;
+  expect(ways("nitrobolt", words)).toEqual([["accent", "accent", "base"], ["style", "menuBarText"]]);
+  const pale = { ...plain, accent: { primary: "#ffe066" } } as Look;
+  expect(ways("ampmod", pale)).toEqual([["addons", "accent", "base"], ["style", "darkMenuBarText"]]);
+  expect(ways("scratch", pale)).toEqual([["scratch-addons", "accent", "darkMenuBarText", "base"]]);
+  expect(ways("bilup", look)).toEqual([["theme", "accent", "gradient", "menuBarText", "base", "wallpaper", "fonts"], ["addons", "blocks"], ["style", "interface"]]);
 });
 
 test("every mod says when it was last checked", () => {

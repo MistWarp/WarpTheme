@@ -47,6 +47,7 @@ function wayOf(mod: Mod, format: FormatId, theme: Theme): Way {
         mod.addonsMenu ? <>In {editor}, go to {mod.addonsMenu}, Addons.</> : <>In {editor}, choose Addons in the menu bar.</>,
         "Choose Import settings and pick the file. Your other addons stay as they are.",
       ],
+      note: mod.id === "bilup" && theme.look.menuBar.text && `With these in, ${mod.name} picks its own menu bar text colour.`,
     };
   if (format === "desktop-style")
     return {
@@ -94,7 +95,7 @@ export function UseIt({ theme }: { theme: Theme }) {
           <p class="dim">Or <a href={address("theme")}>download the file</a> and import it in Settings, Custom themes.</p>
         </>
       ) : (
-        ways.map(({ format, adds }, i) => {
+        ways.map(({ format, adds, enough }, i) => {
           const way = wayOf(mod, format, theme);
           const style = format === "style";
           return (
@@ -104,6 +105,7 @@ export function UseIt({ theme }: { theme: Theme }) {
                 {style ? <ExternalLink size={17} aria-hidden /> : <Download size={17} aria-hidden />}{way.button}
               </a>
               <ol>{way.steps.map((step, n) => <li key={n}>{step}</li>)}</ol>
+              {i > 0 && enough && <p class="dim">This brings the {named(ways.slice(0, i).flatMap((each) => each.adds), "and")} too, so it's enough by itself.</p>}
               {way.note && <p class="dim">{way.note}</p>}
             </div>
           );

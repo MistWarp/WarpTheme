@@ -33,19 +33,22 @@ folder that Settings, Desktop Settings, Open User Data opens takes the rest,
 after a restart.
 
 **Scratch.** Has no themes to import. Scratch Addons takes the settings file,
-but only once Confirm is pressed. It then restarts.
+but only once Confirm is pressed. It then restarts. It picks the menu bar's
+text colour itself.
 
 **NitroBolt.** The Accent Manager takes the accent file and adds it to the
-Accent menu, where it has to be chosen. Dark mode is a switch in Settings, and
-there is no midnight. There is no file for block colours.
+Accent menu, where it has to be chosen. Dark mode is a switch in Settings.
+There is no midnight, the menu bar's text is always white, and there is no
+file for block colours.
 
 **Bilup.** The editor is at com.bilup.org. editor.bilup.org is an older build
 without custom themes. Settings, Custom themes, Import takes the MistWarp
 theme file: light or dark, accent, gradient, wallpaper and fonts. It has no
 place for a theme's own interface or block colours. The block colours go in
 through Edit, Addons. An accent without colour stops turns `#ff6b6b`, so
-Bilup's file always has them (`accentStops`). It reads no link to a theme. The
-menu bar's text colour was back to white after a second reload.
+Bilup's file always has them (`accentStops`). It reads no link to a theme.
+Importing block colours, before or after the theme, makes it forget the
+theme's menu bar text colour and pick black or white itself.
 
 **AstraEditor.** Addons takes the block colours. Settings, Accent, Costom
 (its spelling) sets one accent by hand. Everything else needs Stylus.
@@ -53,8 +56,9 @@ menu bar's text colour was back to white after a second reload.
 **AmpMod.** Addons is in the Settings menu. Its own addon,
 `amp-customizable-colours`, takes light or dark, the accent, and the page,
 code area and menu bar colours, so they go in the same file as the block
-colours (`coloursAddon`). Panels and text keep AmpMod's colours, and there is
-no midnight, gradient or wallpaper, so those need Stylus.
+colours (`coloursAddon`). Panels and text keep AmpMod's colours, the menu
+bar's text is only ever black or white, and there is no midnight, gradient or
+wallpaper, so those need Stylus.
 
 **Stylus.** Version 2.4.20 was used, on every mod with a `style`. Styles don't
 carry fonts.
