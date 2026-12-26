@@ -2,26 +2,48 @@
 // with its own title and link-preview tags; c.render escapes them.
 
 const<string> DESCRIPTION = "Find, make and share themes for MistWarp, TurboWarp, PenguinMod, Scratch and more."
+const<string> SITE_COLOR = "#b660be"
+const<int> LINK_NAME = 70
+const<int> LINK_DESCRIPTION = 200
 
-def page(*serve.Context c, string title, string description, string color, int status) (
+// One line of at most this many characters, cut between words where it can be.
+def shortened(string value, int most) string (
+  string line = regex.replace("\\s+", oneLine(value), " ")
+  if line.len <= most return line
+  string kept = line.trim(1, most - 1)
+  string whole = regex.replace("\\s+\\S*$", kept, "")
+  if whole.len > most / 2 (
+    kept = whole
+  )
+  // Not half an emoji, or a comma before the dots.
+  return regex.replace("[\\x{200d}\\x{fe0f}\\s,;:.]+$", kept, "") ++ "…"
+)
+
+// about: title, description, color, address (its path here), image and alt
+def page(*serve.Context c, object about, int status) (
+  string title = text(about.title)
   c.setHeader("Cache-Control", "no-cache")
   c.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://api.rotur.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
   c.render("index", {
-    Title: if title == "" then "Scratch Theme" else title ++ " · Scratch Theme",
-    Description: if description == "" then DESCRIPTION else description,
-    Color: color,
-    Url: appURL ++ c.path()
+    PageTitle: if title == "" then "Scratch Theme" else title ++ " · Scratch Theme",
+    Title: if title == "" then "Scratch Theme" else title,
+    Description: about.description,
+    Color: about.color ?? SITE_COLOR,
+    Url: appURL ++ text(about.address),
+    Image: about.image ?? appURL ++ "/link.png",
+    ImageAlt: about.alt ?? "MistWarp's editor in three different themes",
+    Missing: status == 404
   }, {status: status})
 )
 
-def plainPage(string title) def(*serve.Context) (
+def plainPage(string title, string description) def(*serve.Context) (
   return def(*serve.Context c) -> (
-    page(c, title, "", "#b660be", 200)
+    page(c, {title: title, description: description, address: c.path()}, 200)
   )
 )
 
 def missingPage(*serve.Context c) (
-  page(c, "Not found", "", "#b660be", 404)
+  page(c, {title: "Page not found", description: "There is nothing at this address. The theme may have been removed.", address: "/"}, 404)
 )
 
 def themePage(*serve.Context c) (
@@ -30,20 +52,35 @@ def themePage(*serve.Context c) (
     missingPage(c)
     return
   )
-  string about = text(found.description)
-  if about == "" (
-    about = "A theme by " ++ text(found.username) ++ " for MistWarp, TurboWarp, PenguinMod, Scratch and more."
+  string name = shortened(text(found.name), LINK_NAME)
+  string author = text(found.username)
+  string description = shortened(text(found.description), LINK_DESCRIPTION)
+  if description == "" (
+    description = "A theme by " ++ author ++ " for MistWarp, TurboWarp, PenguinMod, Scratch and more."
   )
-  page(c, text(found.name) ++ " by " ++ text(found.username), about, text(asObject(lookOf(found).accent).primary), 200)
+  page(c, {
+    title: name ++ " by " ++ author,
+    description: description,
+    color: asObject(lookOf(found).accent).primary,
+    address: "/theme/" ++ inPath(text(found.id)),
+    image: pictureAddress(found),
+    alt: "MistWarp's editor wearing " ++ name
+  }, 200)
 )
 
 def personPage(*serve.Context c) (
-  object? user = row("SELECT username FROM users WHERE username = ? COLLATE NOCASE", [c.param("username")])
+  object? user = row("SELECT username, (SELECT COUNT(*) FROM themes WHERE author_id = users.id) AS themes FROM users WHERE username = ? COLLATE NOCASE ORDER BY created_at DESC LIMIT 1", [c.param("username")])
   if user == null (
     missingPage(c)
     return
   )
-  page(c, "Themes by " ++ text(user.username), "", "#b660be", 200)
+  string name = text(user.username)
+  number themes = user.themes.toNum()
+  string description = name ++ " hasn't shared a theme yet."
+  if themes > 0 (
+    description = name ++ " has shared " ++ themes.toStr() ++ (if themes == 1 then " theme" else " themes") ++ " for MistWarp, TurboWarp, PenguinMod, Scratch and more."
+  )
+  page(c, {title: "Themes by " ++ name, description: description, address: "/by/" ++ inPath(name)}, 200)
 )
 
 // ---------- addresses the first version had ----------
@@ -83,7 +120,7 @@ def oldProfilePage(*serve.Context c) (
     missingPage(c)
     return
   )
-  c.redirect(301, "/by/" ++ url.escape(text(user.username)).replace("+", "%20"))
+  c.redirect(301, "/by/" ++ inPath(text(user.username)))
 )
 
 def goTo(string address) def(*serve.Context) (

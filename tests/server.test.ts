@@ -2,9 +2,12 @@
    bun test tests/server.test.ts, after the server and the web app are built. */
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
+import plan from "../shared/picture.json";
+import { editorVariables } from "../web/src/lib/editor-variables";
 import { palette } from "../web/src/lib/look";
 import type { Look } from "../web/src/lib/look";
 
@@ -320,6 +323,179 @@ test("deleting your data takes your themes and likes and signs you out", async (
   expect((await api("GET", `/theme?uuid=${uuids[0]}`)).status).toBe(404);
   expect((await api("GET", "/user", "bob2")).user).toBeNull();
 });
+
+/* What a link to a page shows, the way a chat app reads it: no scripts, and
+   the tags' text with the escaping undone. */
+async function linkTo(path: string) {
+  const response = await fetch(base + path);
+  const html = await response.text();
+  const tags: Record<string, string> = {};
+  const words = (value: string) => value.replace(/&#34;|&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  for (const [, name, value] of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)"/g)) tags[name] = words(value);
+  tags.pageTitle = words(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "");
+  tags.canonical = words(/<link rel="canonical" href="([^"]*)"/.exec(html)?.[1] ?? "");
+  return { status: response.status, html, tags };
+}
+const picturePath = (tags: Record<string, string>) => tags["og:image"].replace("https://theme.example", "");
+
+function pixelsOf(png: Buffer) {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const size = png[25] === 6 ? 4 : 3;
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const data = inflateSync(Buffer.concat(parts));
+  const line = width * size;
+  const out = Buffer.alloc(line * height);
+  for (let y = 0; y < height; y++) {
+    const filter = data[y * (line + 1)];
+    for (let x = 0; x < line; x++) {
+      const at = y * line + x;
+      const left = x < size ? 0 : out[at - size];
+      const up = y ? out[at - line] : 0;
+      const corner = y && x >= size ? out[at - line - size] : 0;
+      const near = [left, up, corner].map((value) => Math.abs(left + up - corner - value));
+      const paeth = near[0] <= near[1] && near[0] <= near[2] ? left : near[1] <= near[2] ? up : corner;
+      out[at] = data[y * (line + 1) + 1 + x] + [0, left, up, (left + up) >> 1, paeth][filter];
+    }
+  }
+  return { width, height, at: (pixel: number) => out.subarray(pixel * size, pixel * size + 3) };
+}
+
+test("every page has its own title, description, address and picture before any script runs", async () => {
+  const name = `<b>"Ann's" & co</b> 🌸`;
+  const { uuids } = await publish("ann", [
+    { name, description: `A "quoted" <script>alert(1)</script> theme\nwith two lines 🎨`, look: full },
+    { name: "Plain", description: "", look: full },
+    { name: "Long ".repeat(20).trim(), description: "Many different words in here, ".repeat(16), look: full },
+  ]);
+  const paths = ["/", "/make", "/supported-mods", "/me", "/reports", `/theme/${uuids[0]}`, `/theme/${uuids[1]}`, `/theme/${uuids[2]}`, "/by/ann", "/by/mist", "/theme/none", "/by/nobody", "/nothing/here"];
+  const seen = new Set<string>();
+  for (const path of paths) {
+    const { status, html, tags } = await linkTo(path);
+    const missing = ["/theme/none", "/by/nobody", "/nothing/here"].includes(path);
+    expect(status, path).toBe(missing ? 404 : 200);
+    expect(html, path).not.toMatch(/content=""|href=""|<title>\s*<|\{\{/);
+    for (const tag of ["pageTitle", "description", "theme-color", "og:title", "og:description", "og:url", "og:image", "og:image:alt", "og:site_name", "og:type"]) expect(tags[tag], `${tag} of ${path}`).toBeTruthy();
+    expect(tags).toMatchObject({ "twitter:card": "summary_large_image", "og:image:width": "1200", "og:image:height": "630", "og:image:type": "image/png" });
+    expect(tags["og:url"]).toStartWith("https://theme.example/");
+    expect(tags["og:image"]).toStartWith("https://theme.example/");
+    expect(tags["og:description"]).toBe(tags.description);
+    expect(tags["og:description"].length).toBeLessThanOrEqual(200);
+    if (missing) {
+      expect(tags.robots).toBe("noindex");
+      continue;
+    }
+    expect(tags.canonical, path).toBe(tags["og:url"]);
+    expect(seen.has(tags["og:title"]), `${path} shares a title`).toBe(false);
+    seen.add(tags["og:title"]);
+    const picture = await fetch(base + picturePath(tags));
+    expect(picture.headers.get("content-type"), path).toBe("image/png");
+    const bytes = Buffer.from(await picture.arrayBuffer());
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+
+  const { html, tags } = await linkTo(`/theme/${uuids[0]}`);
+  expect(html).not.toContain("<b>");
+  expect(html).not.toContain("<script>alert");
+  expect(tags["og:title"]).toBe(`${name} by ann`);
+  expect(tags["og:description"]).toBe('A "quoted" <script>alert(1)</script> theme with two lines 🎨');
+  expect(tags["theme-color"]).toBe("#ff3d9a");
+  expect(tags["og:url"]).toBe(`https://theme.example/theme/${uuids[0]}`);
+  expect((await linkTo(`/theme/${uuids[1]}`)).tags["og:description"]).toBe("A theme by ann for MistWarp, TurboWarp, PenguinMod, Scratch and more.");
+  const long = (await linkTo(`/theme/${uuids[2]}`)).tags;
+  expect(long["og:title"]).toMatch(/^(Long )+Long… by ann$/);
+  expect(long["og:description"]).toMatch(/[a-z]…$/);
+  const have = (await api("GET", "/user/themes?username=ann")).themes.length;
+  expect((await linkTo("/by/ANN")).tags).toMatchObject({ "og:title": "Themes by ann", "og:url": "https://theme.example/by/ann", description: `ann has shared ${have} themes for MistWarp, TurboWarp, PenguinMod, Scratch and more.` });
+  expect((await linkTo("/by/mist")).tags.description).toBe("mist hasn't shared a theme yet.");
+});
+
+test("a theme's picture has the colours its preview has", async () => {
+  const looks = [
+    full,
+    { ...full, gradient: null, base: "light", ui: {}, wallpaper: { gridVisible: true }, blocks: { style: "high-contrast", colors: {} } },
+    { ...full, gradient: null, base: "midnight", ui: { text: "#ffeedd" }, blocks: { style: "dark", colors: { motion: "#e63946", sensing: "#123456" } } },
+  ];
+  const index = pixelsOf(readFileSync(join(root, "shared/picture.png")));
+  const { uuids } = await publish("ann", looks.map((look, i) => ({ name: `Look ${i}`, description: "", look })));
+  for (const id of uuids) {
+    const look = (await read(id)).look as Look;
+    const wanted = editorVariables(look);
+    const picture = pixelsOf(Buffer.from(await (await fetch(base + picturePath((await linkTo(`/theme/${id}`)).tags))).arrayBuffer()));
+    const checked = new Set<string>();
+    for (let pixel = 0; pixel < 1200 * 630; pixel += 1) {
+      const place = index.at(pixel);
+      const mix = plan.mixes[place[0] * 256 + place[1]];
+      const name = plan.colours[mix[6]];
+      if (mix.length !== 8 || mix[7] !== 255 || checked.has(name)) continue;
+      if (name === "menu-bar-background" && look.gradient) continue;
+      checked.add(name);
+      const colour = name === "grid" && wanted.grid === "transparent" ? wanted.workspace : wanted[name];
+      expect(`#${picture.at(pixel).toString("hex")}`, name).toBe(colour.slice(0, 7));
+    }
+    expect(checked.size).toBeGreaterThan(20);
+    if (look.gradient) {
+      const bar = plan.colours.indexOf("menu-bar-background");
+      const row = Array.from({ length: 1200 }, (_, x) => 1200 * 3 + x).filter((pixel) => {
+        const place = index.at(pixel);
+        const mix = plan.mixes[place[0] * 256 + place[1]];
+        return mix.length === 8 && mix[6] === bar && mix[7] === 255;
+      });
+      expect(picture.at(row[0]).toString("hex")).not.toBe(picture.at(row[row.length - 1]).toString("hex"));
+    }
+  }
+});
+
+test("a theme's picture is drawn once, changes with the theme and goes with it", async () => {
+  const pictures = () => readdirSync(join(folder, "main/pictures")).filter((name) => name.endsWith(".png"));
+  const { uuids: [id] } = await publish("mist", [{ name: "Moving", description: "", look: full }]);
+  const first = picturePath((await linkTo(`/theme/${id}`)).tags);
+  const picture = await fetch(base + first);
+  expect(picture.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  await api("PUT", "/theme", "mist", { uuid: id, name: "Renamed" });
+  expect(picturePath((await linkTo(`/theme/${id}`)).tags)).toBe(first);
+
+  await api("PUT", "/theme", "mist", { uuid: id, look: { ...full, accent: { primary: "#00aa55" }, gradient: null } });
+  const second = picturePath((await linkTo(`/theme/${id}`)).tags);
+  expect(second).not.toBe(first);
+  const old = await fetch(base + first, { redirect: "manual" });
+  expect(old.status).toBe(302);
+  expect(old.headers.get("location")).toBe(`https://theme.example${second}`);
+  expect((await fetch(base + second)).status).toBe(200);
+
+  const file = (path: string) => path.split("/").pop()!;
+  const settled = async (check: () => boolean) => {
+    for (let i = 0; i < 100 && !check(); i++) await Bun.sleep(50);
+    return check();
+  };
+  expect(await settled(() => pictures().includes(file(second)) && !pictures().includes(file(first)))).toBe(true);
+  await api("DELETE", `/theme?uuid=${id}`, "mist");
+  expect(await settled(() => !pictures().includes(file(second)))).toBe(true);
+  expect((await fetch(base + second)).status).toBe(404);
+});
+
+test("a picture that can't be kept fails without the failure being cached", async () => {
+  const data = oldData("full");
+  writeFileSync(join(data, "pictures"), "not a folder");
+  const { base: at, server } = await start(data);
+  const page = await (await fetch(`${at}/theme/t1`)).text();
+  const picture = await fetch(at + /og:image" content="https:\/\/theme\.example([^"]+)/.exec(page)![1]);
+  expect(picture.status).toBe(500);
+  expect(picture.headers.get("cache-control") ?? "").not.toContain("max-age");
+  server.kill();
+});
+
+test("themes from before pictures get theirs when the server starts", async () => {
+  const data = oldData("pictures");
+  const { base: at, server } = await start(data);
+  for (let i = 0; i < 300 && !(existsSync(join(data, "pictures")) && readdirSync(join(data, "pictures")).filter((name) => name.endsWith(".png")).length === 2); i++) await Bun.sleep(50);
+  expect(readdirSync(join(data, "pictures")).filter((name) => name.endsWith(".png"))).toHaveLength(2);
+  expect((await fetch(`${at}/theme/t1`)).status).toBe(200);
+  server.kill();
+}, 20000);
 
 function oldData(name: string) {
   const data = join(folder, name);

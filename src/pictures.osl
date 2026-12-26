@@ -1,0 +1,283 @@
+// The picture a link to a theme shows: MistWarp's editor wearing it.
+//
+// shared/picture.png says which mix of the look's colours each pixel is, and
+// shared/picture.json what the mixes are (see tools/capture-picture.ts), so a
+// picture is a little arithmetic and needs no browser. Wallpapers are left
+// out: this never fetches an address someone typed in.
+//
+// Pictures are kept in DATA_DIR/pictures, each named after what it shows. A
+// changed theme gets a new name, and so do all of them after a new capture.
+
+// Goes up when the drawing here, or palette(), comes to other colours.
+const<int> DRAWING = 1
+const<int> PICTURE_WIDTH = 1200
+const<int> PICTURE_HEIGHT = 630
+
+string pictureDir = fs.joinPath(dataDir, "pictures")
+byte[] picturePlan = fs.readFileBytes(fs.joinPath(sharedDir, "picture.png")).unwrap()
+object pictureData = sharedFile("picture.json")
+string pictureVersion = crypto.sha256(DRAWING.toStr() ++ json.stringify([pictureData, editorData])) ++ crypto.sha256(picturePlan)
+*sync.Lock pictureLock = sync.newLock()
+
+def prepareMixes() number[][] (
+  number[][] mixes = []
+  for entry in asArray(pictureData.mixes) (
+    number[] mix = []
+    for part in asArray(entry) (
+      mix.append(part.toNum())
+    )
+    mixes.append(mix)
+  )
+  return mixes
+)
+
+number[][] pictureMixes = prepareMixes()
+
+// The still editor's colours for a look, by the names of its variables.
+// web/src/lib/editor-variables.ts does the same for previews.
+def pictureColours(object look) object (
+  object ui = palette(look)
+  object blocks = asObject(look.blocks)
+  object own = asObject(blocks.colors)
+  object style = asObject(asObject(editorData.blockStyles)[text(blocks.style)])
+  boolean outlined = text(blocks.style) == "dark"
+  object found = {
+    "looks-secondary": ui.accent,
+    "looks-secondary-dark": asObject(look.accent).secondary,
+    "looks-transparent": ui.accent,
+    "looks-light-transparent": ui.accent,
+    "accent-text": ui.accentText,
+    "accent-foreground": ui.menuBarText,
+    "ui-primary": ui.page,
+    "ui-secondary": ui.raised,
+    "ui-tertiary": ui.hover,
+    "ui-white": ui.panel,
+    "ui-transparent": ui.panel,
+    "ui-black-transparent": ui.text,
+    "text-primary": ui.text,
+    "text-primary-default": ui.text,
+    "text-primary-transparent": ui.text,
+    "menu-bar-background": ui.menuBar,
+    "menu-bar-foreground": ui.menuBarText,
+    "input-background": ui.input,
+    "page-background": ui.panel,
+    "link-color": ui.accentText,
+    "workspace": ui.workspace,
+    "toolbox": ui.toolbox,
+    "toolbox-chosen": ui.hover,
+    "toolbox-text": ui.toolboxText,
+    "flyout": ui.flyout,
+    "scrollbar": ui.scrollbar,
+    "grid": if asObject(look.wallpaper).gridVisible == false then ui.workspace else ui.grid,
+    "block-text": style.text,
+    "block-input": style.field,
+    "block-input-text": style.fieldText
+  }
+  for entry in asArray(editorData.categories) (
+    string id = text(asObject(entry).id)
+    array usual = asArray(asObject(style.colors)[id])
+    string fill = text(usual[1])
+    string edge = text(usual[2])
+    string chosen = text(own[id])
+    if chosen != "" and outlined (
+      fill = colors.mix(chosen, "#000000", 0.8)
+      edge = chosen
+    ) else if chosen != "" (
+      fill = chosen
+      edge = colors.mix(chosen, "#000000", 0.2)
+    )
+    found["block-" ++ id] = fill
+    found["block-" ++ id ++ "-edge"] = edge
+    found["block-" ++ id ++ "-field"] = if outlined then style.field else colors.mix(fill, edge, 0.5)
+  )
+  return found
+)
+
+def channelsOf(string hex) number[] (
+  object given = asObject(colors.parse(hex).unwrap())
+  return [given.r.toNum(), given.g.toNum(), given.b.toNum()]
+)
+
+def pictureByte(number value) byte (
+  return math.round(math.clamp(value, 0, 255)).toInt().as<byte>
+)
+
+const<int> RAMP_STEPS = 1000
+
+// A gradient's colours from its start to its end: red, green and blue for each
+// step in turn.
+def gradientRamp(object gradient) number[] (
+  array stops = asArray(gradient.stops)
+  number[] ramp = []
+  int next = 1
+  for step (RAMP_STEPS + 1) (
+    number at = (step - 1) * 100 / RAMP_STEPS
+    while next <= stops.len and asObject(stops[next]).position.toNum() <= at (
+      next ++
+    )
+    object before = asObject(stops[math.max(next - 1, 1).toInt()])
+    object after = asObject(stops[math.min(next, stops.len).toInt()])
+    number start = before.position.toNum()
+    number gap = after.position.toNum() - start
+    number share = if gap > 0 then math.clamp((at - start) / gap, 0, 1) else 0
+    number[] first = channelsOf(text(before.color))
+    number[] second = channelsOf(text(after.color))
+    for part 3 (
+      ramp.append(first[part] + ((second[part] - first[part]) * share))
+    )
+  )
+  return ramp
+)
+
+// Lays the gradient over the menu bar, as much of each pixel as is menu bar.
+// The editor shows it at four fifths over the accent colour.
+def drawGradient(byte[] pixels, object gradient, number[] bar, number[] shares) (
+  number[] ramp = gradientRamp(gradient)
+  array size = asArray(pictureData.menuBar)
+  number width = size[1].toNum()
+  number height = size[2].toNum()
+  number angle = gradient.direction.toNum() * math.pi / 180
+  number across = math.sin(angle)
+  number down = 0 - math.cos(angle)
+  number length = (width * math.abs(across)) + (height * math.abs(down))
+  for pixel shares.len (
+    number share = shares[pixel] * 0.8
+    if share > 0 (
+      number x = ((pixel - 1) % PICTURE_WIDTH) + 0.5 - (width / 2)
+      number y = ((pixel - 1) / PICTURE_WIDTH).floor() + 0.5 - (height / 2)
+      number along = math.clamp((((x * across) + (y * down)) / length) + 0.5, 0, 1)
+      int step = math.round(along * RAMP_STEPS).toInt() * 3
+      int at = (pixel - 1) * 4
+      for part 3 (
+        pixels[at + part] = pictureByte(pixels[at + part].toInt() + (share * (ramp[step + part] - bar[part])))
+      )
+    )
+  )
+)
+
+def drawPicture(object look) byte[] (
+  object named = pictureColours(look)
+  array names = asArray(pictureData.colours)
+  // Red, green and blue for each colour in turn.
+  number[] shades = []
+  for name in names (
+    for value in channelsOf(text(named[text(name)])) (
+      shades.append(value)
+    )
+  )
+  int bar = (names.index("menu-bar-background").toInt() - 1) * 3
+  int start = if palette(look).dark == true then 3 else 0
+
+  byte[] mixed = []
+  number[] barShares = []
+  for mix in pictureMixes (
+    number barShare = 0
+    int pairs = ((mix.len - 6) / 2).toInt()
+    for part 3 (
+      number sum = mix[start + part]
+      for pair pairs (
+        int shade = mix[5 + (pair * 2)].toInt() * 3
+        number share = mix[6 + (pair * 2)] / 255
+        sum += shades[shade + part] * share
+        if shade == bar (
+          barShare = share
+        )
+      )
+      mixed.append(pictureByte(sum))
+    )
+    barShares.append(barShare)
+  )
+
+  byte[] pixels = img.decode(picturePlan).unwrap().pixels()
+  number[] shares = []
+  int barEnd = math.ceil(asArray(pictureData.menuBar)[2].toNum()).toInt() * PICTURE_WIDTH
+  for pixel (PICTURE_WIDTH * PICTURE_HEIGHT) (
+    int at = (pixel - 1) * 4
+    int which = (pixels[at + 1].toInt() * 256) + pixels[at + 2].toInt()
+    for part 3 (
+      pixels[at + part] = mixed[(which * 3) + part]
+    )
+    if pixel <= barEnd (
+      shares.append(barShares[which + 1])
+    )
+  )
+  if look.gradient != null (
+    drawGradient(pixels, asObject(look.gradient), [shades[bar + 1], shades[bar + 2], shades[bar + 3]], shares)
+  )
+  return img.fromPixels(PICTURE_WIDTH, PICTURE_HEIGHT, pixels).encode("png").unwrap()
+)
+
+// ---------- keeping them ----------
+
+def pictureName(string id, string look) string (
+  return crypto.sha256(pictureVersion ++ " " ++ id ++ " " ++ look).trim(1, 20) ++ ".png"
+)
+
+def pictureAddress(object found) string (
+  return appURL ++ "/pictures/" ++ inPath(text(found.id)) ++ "/" ++ pictureName(text(found.id), text(found.look))
+)
+
+// Where a theme's picture is kept, drawn first if it isn't there yet.
+def keepPicture(object found) string (
+  string name = pictureName(text(found.id), text(found.look))
+  string path = fs.joinPath(pictureDir, name)
+  pictureLock.lock()
+  defer pictureLock.unlock()
+  if !fs.exists(path) (
+    void fs.mkdir(pictureDir, {recursive: true}).unwrap()
+    void fs.writeFileBytes(path ++ ".part", drawPicture(lookOf(found))).unwrap()
+    void fs.rename(path ++ ".part", path).unwrap()
+  )
+  return path
+)
+
+def forgetPictures() (
+  pictureLock.lock()
+  defer pictureLock.unlock()
+  if !fs.exists(pictureDir) return
+  object wanted = {}
+  for found in rows("SELECT id, look FROM themes", []) (
+    wanted[pictureName(text(found.id), text(found.look))] = true
+  )
+  for name in fs.readDir(pictureDir).unwrap() (
+    if !wanted.contains(name) (
+      void fs.remove(fs.joinPath(pictureDir, name)).unwrap()
+    )
+  )
+)
+
+// Draws the pictures that are missing and removes the ones no theme has any
+// more. Runs at the start, and after anything that changes a theme.
+def refreshPictures() (
+  void try(forgetPictures()) catch (
+    log "removing old pictures failed: " ++ _.message
+  )
+  for entry in rows("SELECT id FROM themes ORDER BY updated_at DESC", []) (
+    // It may have changed or gone since this started.
+    object? found = row("SELECT id, look FROM themes WHERE id = ?", [entry.id])
+    if found != null (
+      void try(keepPicture(found)) catch (
+        log "drawing the picture of " ++ text(found.id) ++ " failed: " ++ _.message
+      )
+    )
+  )
+)
+
+def picturesChanged() (
+  void thread.new(refreshPictures)
+)
+
+// /pictures/:id/:name. An older name goes to the picture the theme has now.
+def handlePicture(*serve.Context c, Viewer _viewer) result<object, Failure> (
+  object found = requiredTheme(c.param("id"))!
+  if c.param("name") != pictureName(text(found.id), text(found.look)) (
+    c.setHeader("Cache-Control", "no-cache")
+    c.redirect(302, pictureAddress(found))
+    return result.ok({})
+  )
+  // Read first, so a failure isn't kept for a year.
+  byte[] picture = fs.readFileBytes(keepPicture(found)).unwrap()
+  c.setHeader("Cache-Control", "public, max-age=31536000, immutable")
+  c.send(200, "image/png", picture)
+  return result.ok({})
+)
