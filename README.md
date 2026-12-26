@@ -1,27 +1,49 @@
-# WarpTheme
+# Scratch Theme
 
-Theme sharing for MistWarp and compatible Scratch mods, powered by the latest
-[OSL](https://osl-lang.org).
+Make, share and use themes for the Scratch editor and its mods. A theme is
+kept once and turned into whatever each mod takes: a MistWarp theme, a Stylus
+style, block colours for the addons, Scratch Addons settings and more.
 
-## Run
+`shared/mods.json` lists the mods and how each one takes a theme.
+
+## Run it
+
+You need [OSL](https://osl-lang.org) and [Bun](https://bun.sh).
 
 ```sh
-~/osl/osl run main.osl
+cd web && bun install && bun run build && cd ..
+osl run main.osl
 ```
 
-Configuration:
+The build goes to `public/`, which the server serves on port 5609. While
+working on the web app, run `bun run dev` in `web/` beside the server.
 
-- `PORT` defaults to `5609`.
-- `APP_URL` defaults to `http://localhost:5609`.
+| Setting | Default | |
+| --- | --- | --- |
+| `PORT` | `5609` | |
+| `APP_URL` | `http://localhost:5609` | Its public address |
+| `OLD_HOSTS` | `warptheme.mistium.com` | Hosts whose pages move to `APP_URL`; their API keeps answering |
+| `DATA_DIR` | `data` | Holds `themes.db`. Data files from WarpTheme are brought in the first time |
+| `PUBLIC_DIR`, `SHARED_DIR` | `public`, `shared` | |
+| `ROTUR_API_URL` | `https://api.rotur.dev` | |
+| `ADMIN_USERS` | `mist` | Rotur names, split by commas, who can remove any theme and settle reports |
+
+## Tests
+
+```sh
+osl compile main.osl -o warp-theme
+SERVER=$PWD/warp-theme bun test tests
+```
+
+## Editor previews
+
+Previews are the real MistWarp editor, saved as still HTML and CSS in
+`web/src/editor`. When the editor's look changes, take it again with
+`tools/capture-editor.mjs`.
 
 ## API
 
-Every `/api` route supports cross-origin requests. Public browsing and export
-routes need no credentials. Mutating routes accept a WarpTheme session as
-`Authorization: Bearer <token>`.
-
-Exchange a Rotur validator at `POST /api/auth?v=...` to receive that token.
-Rotur user `mist` is the administrator and can delete any theme or resolve
-reports through `/api/admin/reports` and `/api/admin/report/resolve`.
-
-Run `tests/smoke.sh` for a local API smoke test.
+Routes are under `/api` and answer any site. Reading needs no account.
+Publishing, liking and reporting need a session: send a Rotur validator made
+for `scratch-theme` to `POST /api/auth?key=scratch-theme&v=...`, then the token
+it returns as `Authorization: Bearer <token>`.

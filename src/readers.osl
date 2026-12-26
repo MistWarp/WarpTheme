@@ -1,0 +1,144 @@
+// Turns each mod's own theme file into a look.
+
+def unreadable(string message) Failure (
+  return fail(400, "unreadable_theme", message)
+)
+
+def mistwarpLook(object theme) object (
+  object look = {
+    base: theme.gui,
+    menuBar: {text: theme.menuBarForeground, align: theme.menuBarAlign},
+    ui: asObject(theme.colors).ui,
+    blocks: {style: theme.blocks, colors: asObject(theme.colors).blocks},
+    wallpaper: theme.wallpaper,
+    fonts: theme.fonts,
+    layout: theme.appearance
+  }
+  if typeof(theme.accent) == "string" (
+    // One of MistWarp's own accents, by name.
+    object named = asObject(accentData[text(theme.accent).toLower()])
+    look.accent = named
+    look.gradient = named.gradient
+    return look
+  )
+  object accent = asObject(theme.accent)
+  look.accent = {primary: accent.primaryColor}
+  look.gradient = {stops: accent.colors, direction: accent.direction}
+  if accent.contains("guiColors") (
+    look.accent = {primary: asObject(accent.guiColors)["motion-primary"]}
+  )
+  return look
+)
+
+def nitroboltLook(object theme) object (
+  object look = {accent: {primary: theme.primaryColor, secondary: theme.secondaryColor, tertiary: theme.tertiaryColor}}
+  if theme.isGradient != false (
+    look.gradient = theme.gradient
+  )
+  return look
+)
+
+// Addon settings exported from Scratch Addons or a TurboWarp-based editor.
+def addonsLook(object data) object (
+  object addons = asObject(data.addons)
+  object look = {base: "light", blocks: {style: "three", colors: {}}}
+  object theme3 = asObject(addons["editor-theme3"])
+  if theme3.enabled == true (
+    object settings = asObject(theme3.settings)
+    object blockColors = {}
+    for entry in asArray(editorData.categories) (
+      object category = asObject(entry)
+      any color = settings[text(category.addon)]
+      object standard = asObject(asObject(asObject(editorData.blockStyles).three).colors)
+      if hexColor(color) != "" and hexColor(color) != text(asArray(standard[text(category.id)])[1]) (
+        blockColors[text(category.id)] = color
+      )
+    )
+    string style = "three"
+    if text(settings.text) == "colorOnBlack" (
+      style = "dark"
+    )
+    if text(settings.text) == "black" (
+      style = "high-contrast"
+    )
+    look.blocks = {style: style, colors: blockColors}
+  )
+  object darkMode = asObject(addons["editor-dark-mode"])
+  if darkMode.enabled == true (
+    object settings = asObject(darkMode.settings)
+    string panel = hexColor(settings.accent)
+    look.accent = {primary: settings.primary}
+    if panel != "" (
+      boolean dark = colors.toHSL(panel).l < 0.5
+      look.base = if dark then "dark" else "light"
+      look.ui = {page: settings.page, panel: panel, workspace: settings.workspace, palette: settings.palette}
+    )
+  ) else if asObject(data.core).lightTheme == false (
+    look.base = "dark"
+  )
+  return look
+)
+
+// Which mod a file came from, or "" when it isn't a theme.
+def detectMod(object data) string (
+  if typeof(data.addons) == "object" (
+    if asObject(data.addons).contains("editor-dark-mode") return "scratch"
+    return "turbowarp"
+  )
+  if typeof(data.primaryColor) == "string" and (data.contains("isGradient") or data.contains("secondaryColor")) return "nitrobolt"
+  object theme = data
+  if typeof(data.themes) == "array" and asArray(data.themes).len > 0 (
+    theme = asObject(asArray(data.themes)[1])
+  )
+  if theme.contains("accent") or (theme.contains("gui") and theme.contains("blocks")) (
+    if text(data.platform).toLower() == "bilup" return "bilup"
+    return "mistwarp"
+  )
+  return ""
+)
+
+// Reads one theme file: { look, mod, name, description }.
+def readTheme(object data) result<object, Failure> (
+  if typeof(data.look) == "object" (
+    return result.ok({look: cleanLook(asObject(data.look)), mod: "", name: text(data.name), description: text(data.description)})
+  )
+  string mod = detectMod(data)
+  if mod == "" return result.err(unreadable("That isn't a theme file Scratch Theme knows. Export one from MistWarp, NitroBolt, Scratch Addons or a TurboWarp addon settings page."))
+  object theme = data
+  object look = {}
+  if mod == "nitrobolt" (
+    look = nitroboltLook(data)
+  ) else if mod == "scratch" or mod == "turbowarp" (
+    look = addonsLook(data)
+  ) else (
+    if typeof(data.themes) == "array" (
+      theme = asObject(asArray(data.themes)[1])
+    )
+    look = mistwarpLook(theme)
+  )
+  return result.ok({look: cleanLook(look), mod: mod, name: text(theme.name), description: text(theme.description)})
+)
+
+// The look of a theme the first version saved.
+def legacyLook(object theme, string mod) object (
+  object saved = asObject(theme.colors)
+  object platforms = asObject(theme.platformData)
+  object extra = asObject(platforms.mistwarp)
+  object gradient = {stops: saved.gradient, direction: saved.gradientDirection}
+  if mod == "nitrobolt" (
+    object look = {accent: {primary: saved.primary, secondary: saved.secondary, tertiary: saved.tertiary}}
+    if asObject(platforms.nitrobolt).isGradient != false (
+      look.gradient = gradient
+    )
+    return cleanLook(look)
+  )
+  return cleanLook({
+    base: extra.gui,
+    accent: {primary: saved.primary},
+    gradient: gradient,
+    menuBar: {align: extra.menuBarAlign},
+    blocks: {style: extra.blocks},
+    wallpaper: theme.wallpaper,
+    fonts: theme.fonts
+  })
+)

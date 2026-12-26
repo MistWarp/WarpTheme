@@ -1,0 +1,309 @@
+// Turns a look into the file each mod takes. shared/mods.json says which mods
+// take which, and what comes across in each.
+
+struct ThemeInfo (
+  string id = ""
+  string name = ""
+  string description = ""
+  string author = ""
+  number createdAt = 0
+)
+
+def isoTime(number ms) string (
+  return date.fromUnixMillis(ms.toInt()).iso()
+)
+
+def mistwarpAccent(object look) object (
+  string primary = text(asObject(look.accent).primary)
+  if look.gradient == null return {primaryColor: primary}
+  object gradient = asObject(look.gradient)
+  return {colors: gradient.stops, direction: gradient.direction, primaryColor: primary}
+)
+
+// The theme file MistWarp exports and imports.
+def themeFile(object look, ThemeInfo info) object (
+  object menuBar = asObject(look.menuBar)
+  object wallpaper = asObject(look.wallpaper)
+  object fonts = asObject(look.fonts)
+  object theme = {
+    uuid: info.id,
+    name: info.name,
+    description: info.description,
+    author: info.author,
+    createdAt: isoTime(info.createdAt),
+    accent: mistwarpAccent(look),
+    menuBarForeground: if text(menuBar.text) == "" then null else menuBar.text,
+    gui: look.base,
+    blocks: asObject(look.blocks).style,
+    colors: {ui: look.ui, blocks: asObject(look.blocks).colors},
+    menuBarAlign: menuBar.align,
+    appearance: look.layout,
+    wallpaper: {url: wallpaper.url, opacity: wallpaper.opacity, darkness: wallpaper.darkness, gridVisible: wallpaper.gridVisible, history: []},
+    fonts: {system: fonts.system, google: fonts.google, history: []}
+  }
+  return {version: "2.0", timestamp: info.createdAt, platform: "MistWarp", themes: [theme]}
+)
+
+def accentFile(object look, ThemeInfo info) object (
+  object accent = asObject(look.accent)
+  any gradient = null
+  if look.gradient != null (
+    object given = asObject(look.gradient)
+    gradient = {colors: given.stops, direction: given.direction}
+  )
+  return {
+    name: info.name,
+    primaryColor: accent.primary,
+    secondaryColor: accent.secondary,
+    tertiaryColor: accent.tertiary,
+    isGradient: gradient != null,
+    gradient: gradient
+  }
+)
+
+// The colour of each block category: the theme's own, or the block style's.
+def blockColours(object look) object (
+  object blocks = asObject(look.blocks)
+  object own = asObject(blocks.colors)
+  object style = asObject(asObject(editorData.blockStyles)[text(blocks.style)])
+  object standard = asObject(style.colors)
+  object out = {}
+  for entry in asArray(editorData.categories) (
+    string id = text(asObject(entry).id)
+    array pair = asArray(standard[id])
+    // Dark blocks are named after their bright outline, not their dark fill.
+    string usual = text(if text(blocks.style) == "dark" then pair[2] else pair[1])
+    out[id] = text(own[id] ?? usual)
+  )
+  return out
+)
+
+def blockAddon(object look) object (
+  object style = asObject(asObject(editorData.blockStyles)[text(asObject(look.blocks).style)])
+  object colours = blockColours(look)
+  object settings = {text: style.addonText}
+  for entry in asArray(editorData.categories) (
+    object category = asObject(entry)
+    settings[text(category.addon)] = colours[text(category.id)]
+  )
+  return {enabled: true, settings: settings}
+)
+
+// Settings files are merged into the ones a person has, so other addons stay
+// as they are.
+def addonsFile(object look) object (
+  return {
+    core: {lightTheme: text(look.base) == "light", version: "v1.0.0-scratch-theme"},
+    addons: {"editor-theme3": blockAddon(look)}
+  }
+)
+
+def scratchAddonsFile(object look) object (
+  object ui = palette(look)
+  string accent = text(asObject(look.accent).primary)
+  object file = addonsFile(look)
+  object addons = asObject(file.addons)
+  addons["editor-dark-mode"] = {
+    enabled: true,
+    settings: {
+      page: ui.page,
+      primary: accent,
+      highlightText: if ui.dark == true then colors.mix(accent, "#ffffff", 0.45) else colors.mix(accent, "#000000", 0.25),
+      menuBar: ui.menuBar,
+      popup: text(ui.page) ++ "cc",
+      activeTab: ui.panel,
+      tab: ui.hover,
+      selector: ui.raised,
+      selector2: ui.raised,
+      selectorSelection: ui.panel,
+      accent: ui.panel,
+      input: ui.input,
+      workspace: ui.workspace,
+      categoryMenu: ui.toolbox,
+      palette: ui.flyout,
+      fullscreen: ui.page,
+      stageHeader: ui.page,
+      border: text(ui.text) ++ "1f"
+    }
+  }
+  file.addons = addons
+  return file
+)
+
+// The editors lay a gradient over the menu bar's own colour at 80%.
+def menuBarImage(object look) string (
+  if look.gradient == null return "none"
+  return gradientCss(asObject(look.gradient), "cc")
+)
+
+// Interface colours, as the CSS variables every TurboWarp-based editor has.
+def styleVariables(object look) string[] (
+  object ui = palette(look)
+  object accent = asObject(look.accent)
+  boolean dark = ui.dark == true
+  string primary = text(ui.accent)
+  string words = text(ui.text)
+  string panel = text(ui.panel)
+  object vars = {
+    "ui-primary": ui.page,
+    "ui-secondary": ui.raised,
+    "ui-tertiary": ui.hover,
+    "ui-white": panel,
+    "ui-white-dim": panel ++ "bf",
+    "ui-white-transparent": panel ++ "40",
+    "ui-transparent": panel ++ "00",
+    "ui-black-transparent": words ++ "26",
+    "ui-modal-overlay": text(ui.page) ++ "cc",
+    "ui-modal-background": panel,
+    "ui-modal-foreground": words,
+    "ui-modal-header-background": ui.menuBar,
+    "ui-modal-header-foreground": ui.menuBarText,
+    "text-primary": words,
+    "text-primary-transparent": words ++ "bf",
+    "motion-primary": primary,
+    "motion-primary-transparent": primary ++ "bf",
+    "motion-tertiary": accent.secondary,
+    "looks-secondary": primary,
+    "looks-tertiary": accent.secondary,
+    "looks-secondary-dark": accent.secondary,
+    "accent-text": ui.accentText,
+    "accent-foreground": ui.menuBarText,
+    "looks-transparent": primary ++ "59",
+    "looks-light-transparent": primary ++ "26",
+    "extensions-primary": accent.tertiary,
+    "extensions-tertiary": accent.secondary,
+    "extensions-transparent": primary ++ "59",
+    "extensions-light": colors.mix(primary, panel, 0.75),
+    "drop-highlight": accent.tertiary,
+    "menu-bar-background": ui.menuBar,
+    "menu-bar-background-image": menuBarImage(look),
+    "menu-bar-foreground": ui.menuBarText,
+    "assets-background": panel,
+    "input-background": ui.input,
+    "popover-background": ui.raised,
+    "badge-background": ui.raised,
+    "badge-border": ui.hover,
+    "fullscreen-background": ui.page,
+    "fullscreen-accent": ui.raised,
+    "page-background": panel,
+    "page-foreground": words,
+    "project-title-inactive": text(ui.menuBarText) ++ "26",
+    "project-title-hover": text(ui.menuBarText) ++ "40",
+    "link-color": if dark then colors.mix(primary, "#ffffff", 0.4) else colors.mix(primary, "#000000", 0.2),
+    "filter-icon-black": if dark then "invert(100%)" else "none",
+    "filter-icon-gray": if dark then "grayscale(100%) brightness(1.7)" else "grayscale(100%)",
+    "filter-icon-white": if dark then "brightness(0) invert(100%)" else "none",
+    "paint-ui-pane-border": words ++ "26",
+    "paint-text-primary": words,
+    "paint-form-border": words ++ "26",
+    "paint-looks-secondary": primary,
+    "paint-looks-transparent": primary ++ "59",
+    "paint-input-background": ui.input,
+    "paint-popover-background": ui.raised,
+    "paint-filter-icon-gray": if dark then "brightness(1.7)" else "none"
+  }
+  string[] lines = ["  color-scheme: " ++ (if dark then "dark" else "light") ++ " !important;"]
+  for name in vars.getKeys() (
+    lines.append("  --" ++ name ++ ": " ++ text(vars[name]) ++ " !important;")
+  )
+  return lines
+)
+
+def alphaHex(number amount) string (
+  string rgba = colors.mix("#00000000", "#000000ff", math.clamp(amount, 0, 1))
+  if rgba.len < 9 return "ff"
+  return rgba.trim(8, 9)
+)
+
+// The parts of the editor that have no variable: the menu bar and the code area.
+def styleRules(object look) string[] (
+  object ui = palette(look)
+  object wallpaper = asObject(look.wallpaper)
+  string workspace = text(ui.workspace)
+  string bar = menuBarImage(look)
+  string behind = "none"
+  if text(wallpaper.url) != "" (
+    string veil = workspace ++ alphaHex(1 - wallpaper.opacity.toNum())
+    string shade = "#000000" ++ alphaHex(wallpaper.darkness.toNum())
+    behind = `linear-gradient(${shade}, ${shade}), linear-gradient(${veil}, ${veil}), url("${text(wallpaper.url)}")`
+  )
+  string[] rules = [
+    `[class*="menu-bar_menu-bar_"] { background: ${bar} ${text(ui.menuBar)} !important; color: ${text(ui.menuBarText)} !important; }`,
+    `.blocklySvg { background: ${behind} center / cover ${workspace} !important; }`,
+    `[id^="blocklyGridPattern"] > line { stroke: ${text(ui.grid)} !important; }`,
+    `.blocklyToolboxDiv, .scratchCategoryMenu { background: ${text(ui.toolbox)} !important; color: ${text(ui.toolboxText)} !important; }`,
+    `.scratchCategoryMenuItem.categorySelected { background: ${text(ui.hover)} !important; }`,
+    `.blocklyFlyoutBackground { fill: ${text(ui.flyout)} !important; fill-opacity: 1 !important; }`,
+    `.blocklyFlyoutLabelText, .blocklyFlyoutButton .blocklyText { fill: ${text(ui.toolboxText)} !important; }`,
+    `.blocklyFlyoutButtonBackground { fill: ${text(ui.raised)} !important; }`,
+    `.blocklyScrollbarHandle { fill: ${text(ui.scrollbar)} !important; }`
+  ]
+  if wallpaper.gridVisible == false (
+    rules.append(`[id^="blocklyGridPattern"] > line { stroke: none !important; }`)
+  )
+  if ui.dark == true (
+    rules.append(".blocklyZoom > image { filter: invert(100%); }")
+  )
+  return rules
+)
+
+def styleBody(object look) string (
+  return ":root {\n" ++ styleVariables(look).join("\n") ++ "\n}\n" ++ styleRules(look).join("\n") ++ "\n"
+)
+
+def commentLine(string value) string (
+  return regex.replace("[\\x00-\\x1f]+", value.replace("*/", "* /"), " ").trim()
+)
+
+// PenguinMod builds its accent and white panels in, so these say them again
+// for the parts that show them.
+def fixedColourRules(object look) string[] (
+  object ui = palette(look)
+  object accent = asObject(look.accent)
+  string primary = text(ui.accent)
+  string panel = text(ui.panel)
+  string words = text(ui.text)
+  return [
+    `[class*="sprite-info_sprite-info_"], [class*="stage-selector_stage-selector_"], [class*="stage-selector_header_"], [class*="backpack_backpack-header_"], [class*="backpack_backpack-list_"], [class*="modal_modal-content_"], [class*="sprite-selector-item_sprite-selector-item_"], [class*="asset-panel_wrapper_"], [class*="selector_wrapper_"] { background-color: ${panel} !important; color: ${words} !important; }`,
+    `[class*="gui_tab_"] { background-color: ${text(ui.hover)} !important; color: ${words} !important; }`,
+    `[class*="gui_tab_"][class*="gui_is-selected_"] { background-color: ${panel} !important; color: ${colors.mix(primary, words, 0.25)} !important; }`,
+    `[class*="input_input-form_"] { background-color: ${text(ui.input)} !important; color: ${words} !important; }`,
+    `[class*="label_input-label"], [class*="stage-selector_label_"], [class*="stage-selector_count_"], [class*="sprite-info_label"] { color: ${words} !important; }`,
+    `[class*="stage-header_stage-button_"], [class*="toggle-buttons_button_"] { background-color: ${panel} !important; }`,
+    `[class*="gui_extension-button-container_"], [class*="action-menu_main-button_"], [class*="action-menu_more-button_"], [class*="delete-button_delete-button-visible_"], [class*="sprite-selector-item_is-selected_"] [class*="sprite-selector-item_sprite-info_"], [class*="modal_header_"] { background-color: ${primary} !important; }`,
+    `[class*="gui_extension-button-container_"]::before { background: none !important; }`,
+    `[class*="sprite-selector-item_is-selected_"] { border-color: ${primary} !important; box-shadow: 0 0 0 4px ${primary}59 !important; }`
+  ]
+)
+
+// A style for Stylus and other user style managers.
+def userStyle(object look, ThemeInfo info, object mod) string (
+  string[] where = []
+  for site in asArray(mod.sites) (
+    where.append(`domain("${text(site)}")`)
+  )
+  string modName = text(mod.name)
+  string body = styleBody(look)
+  if mod.fixedColours == true (
+    body ++= fixedColourRules(look).join("\n") ++ "\n"
+  )
+  string[] head = [
+    "/* ==UserStyle==",
+    "@name           " ++ commentLine(info.name) ++ " for " ++ modName,
+    "@namespace      " ++ commentLine(appURL),
+    "@version        1.0." ++ (info.createdAt / 1000).floor().toInt().toStr(),
+    "@description    " ++ commentLine(info.name) ++ " by " ++ commentLine(info.author) ++ ", from Scratch Theme",
+    "@author         " ++ commentLine(info.author),
+    "==/UserStyle== */"
+  ]
+  return head.join("\n") ++ "\n@-moz-document " ++ where.join(", ") ++ " {\n" ++ body ++ "}\n"
+)
+
+// The JSON file a mod takes, or null when it takes none in that format.
+def jsonFile(object look, ThemeInfo info, string format) object? (
+  if format == "theme" return themeFile(look, info)
+  if format == "accent" return accentFile(look, info)
+  if format == "addons" return addonsFile(look)
+  if format == "scratch-addons" return scratchAddonsFile(look)
+  return null
+)

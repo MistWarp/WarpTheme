@@ -1,0 +1,52 @@
+// Settings, and the data files shared with the web app.
+
+string appURL = env.get("APP_URL", "http://localhost:5609")
+string port = env.get("PORT", "5609")
+string dataDir = env.get("DATA_DIR", "data")
+string publicDir = env.get("PUBLIC_DIR", "public")
+string sharedDir = env.get("SHARED_DIR", "shared")
+// Where the service used to be. Its pages move to appURL; its API keeps
+// answering there, for editors that ask the old address.
+string[] oldHosts = env.get("OLD_HOSTS", "warptheme.mistium.com").toLower().split(",")
+string roturApiURL = env.get("ROTUR_API_URL", "https://api.rotur.dev")
+string[] adminUsers = env.get("ADMIN_USERS", "mist").toLower().split(",")
+
+// The apps whose Rotur validators sign someone in. MistWarp versions from
+// before the rename still send "warptheme".
+const<string[]> VALIDATOR_KEYS = ["scratch-theme", "warptheme"]
+
+const<int> MAX_THEME_BYTES = 10240
+const<int> MAX_USER_BYTES = 262144
+const<int> MAX_NAME = 100
+const<int> MAX_DESCRIPTION = 500
+
+def sharedFile(string name) object (
+  return json.parse(fs.readFile(fs.joinPath(sharedDir, name)).unwrap(), {type: "object"}).unwrap().assert(object)
+)
+
+// The colours each editor starts from, and Scratch's block categories.
+object editorData = sharedFile("editor.json")
+// MistWarp's built-in accents, for themes that name one.
+object accentData = sharedFile("accents.json")
+// Every mod Scratch Theme can make a theme for, and how each takes it.
+object modData = sharedFile("mods.json")
+
+def asObject(any value) object (
+  return value.assertElse(object, {})
+)
+
+def asArray(any value) array (
+  return value.assertElse(array, [])
+)
+
+def text(any value) string (
+  return (value ?? "").toStr()
+)
+
+def findMod(string id) object? (
+  for entry in asArray(modData.mods) (
+    object mod = asObject(entry)
+    if text(mod.id) == id return mod
+  )
+  return null
+)
