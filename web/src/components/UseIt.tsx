@@ -4,8 +4,8 @@ import type { ComponentChildren } from "preact";
 import { Download, ExternalLink, Plug } from "lucide-preact";
 import type { Theme } from "../lib/api";
 import { useMod } from "../lib/choice";
-import { carried, partsOf } from "../lib/mods";
-import type { FormatId, Mod } from "../lib/mods";
+import { partsOf, waysFor } from "../lib/mods";
+import type { FormatId, Mod, NamedPart } from "../lib/mods";
 import { ModSelect } from "./ModSelect";
 
 function Away({ href, children }: { href: string; children: ComponentChildren }) {
@@ -15,34 +15,44 @@ function Away({ href, children }: { href: string; children: ComponentChildren })
 interface Way {
   button: string;
   steps: ComponentChildren[];
+  note?: ComponentChildren;
 }
 
 /* The steps for one file in one mod, in the words of the mod's own menus. */
-function wayOf(mod: Mod, format: FormatId): Way {
+function wayOf(mod: Mod, format: FormatId, theme: Theme): Way {
   const editor = <Away href={mod.editor}>{mod.name}</Away>;
   if (format === "accent")
     return {
       button: "Download the accent",
-      steps: [<>In {editor}, go to Settings, Accent, Accent Manager.</>, "Open the Manage tab, press the dashed box and pick the file."],
+      steps: [
+        <>In {editor}, go to Settings, Accent, Accent Manager.</>,
+        "Open the Manage tab, press the dashed box and pick the file.",
+        `Close it, go to Settings, Accent again and choose ${theme.name}.`,
+        ...(theme.look.base === "dark" ? ["If the editor is light, choose Switch To Dark Mode in Settings."] : []),
+      ],
     };
   if (format === "scratch-addons")
     return {
       button: "Download for Scratch Addons",
       steps: [
         <>Get <Away href="https://scratchaddons.com">Scratch Addons</Away> if you don't have it.</>,
-        "In its settings, go to More Settings, Export and import settings, Import settings, and pick the file. Your other addons stay as they are.",
+        "In its settings, go to More Settings, Export and import settings, Import settings, and pick the file.",
+        "Press Confirm. Scratch Addons restarts, and your other addons stay as they are.",
       ],
     };
   if (format === "addons")
     return {
-      button: "Download the block colours",
-      steps: [mod.editor === mod.home ? "Choose Addons in the menu bar." : <>In {editor}, choose Addons in the menu bar.</>, "Choose Import settings and pick the file. Your other addons stay as they are."],
+      button: mod.carries?.addons ? "Download the settings file" : "Download the block colours",
+      steps: [
+        mod.addonsMenu ? <>In {editor}, go to {mod.addonsMenu}, Addons.</> : <>In {editor}, choose Addons in the menu bar.</>,
+        "Choose Import settings and pick the file. Your other addons stay as they are.",
+      ],
     };
   if (format === "desktop-style")
     return {
       button: "Download the style",
       steps: [
-        "In TurboWarp Desktop, press the ? at the top right, then Desktop Settings, then Open User Data.",
+        "In TurboWarp Desktop, go to Settings, Desktop Settings, Open User Data.",
         <>Put <code>userstyle.css</code> in the folder it opens.</>,
         "Close every TurboWarp Desktop window and open it again.",
       ],
@@ -51,26 +61,31 @@ function wayOf(mod: Mod, format: FormatId): Way {
     return {
       button: "Install the style",
       steps: [<>Get <Away href="https://add0n.com/stylus.html">Stylus</Away>, a free browser extension, if you don't have it.</>, <>Install the style, then open {editor}. It's already themed.</>],
+      note: mod.id === "astraeditor" && (
+        <>To set only the accent without Stylus, go to Settings, Accent, Costom (as {mod.name} spells it), put in <code>{theme.look.accent.primary}</code> as the theme colour and press Apply.</>
+      ),
     };
-  return { button: "Download the theme", steps: [<>In {editor}, go to Settings, Custom themes, Import, and pick the file.</>] };
+  return {
+    button: "Download the theme",
+    steps: [<>In {editor}, go to Settings, Custom themes, Import, and pick the file.</>, `Press ${theme.name} in the list to use it.`],
+  };
 }
 
-const list = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
+const list = (words: string[], last: string) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`);
+const named = (parts: NamedPart[], last: string) => list(parts.map((entry) => entry.name.toLowerCase()), last);
 
 export function UseIt({ theme }: { theme: Theme }) {
   const mod = useMod();
-  const has = carried(mod);
   const parts = partsOf(theme.look);
-  const lost = parts.filter((entry) => !has.has(entry.part)).map((entry) => entry.name.toLowerCase());
-  // Block colours are a second file in most mods, so only when there are any.
-  const formats = mod.formats.filter((format) => format !== "addons" || parts.some((entry) => entry.part === "blocks"));
+  const ways = waysFor(mod, parts);
+  const lost = parts.filter((entry) => !ways.some((way) => way.adds.includes(entry)));
   const address = (format: FormatId) =>
     format === "style" ? `/styles/${theme.uuid}/${mod.id}.user.css` : `/api/theme/download?uuid=${theme.uuid}&platform=${mod.id}&format=${format}`;
   return (
     <section class="use">
       <h2><Plug size={19} aria-hidden />Use it in</h2>
       <ModSelect />
-      {lost.length > 0 && <p class="dim">{mod.name} can't show this theme's {list(lost)}.</p>}
+      {lost.length > 0 && <p class="dim">{mod.name} can't show this theme's {named(lost, "or")}.</p>}
       {mod.tryUrl ? (
         <>
           <a class="button main" href={mod.tryUrl.replace("{DOWNLOAD_URL}", encodeURIComponent(new URL(address("theme"), location.origin).href))} target="_blank" rel="noreferrer">
@@ -79,15 +94,19 @@ export function UseIt({ theme }: { theme: Theme }) {
           <p class="dim">Or <a href={address("theme")}>download the file</a> and import it in Settings, Custom themes.</p>
         </>
       ) : (
-        formats.flatMap((format, i) => {
-          const way = wayOf(mod, format);
+        ways.map(({ format, adds }, i) => {
+          const way = wayOf(mod, format, theme);
           const style = format === "style";
-          return [
-            <a key={format} class={i === 0 ? "button main" : "button"} href={address(format)} target={style ? "_blank" : undefined} rel="noreferrer">
-              {style ? <ExternalLink size={17} aria-hidden /> : <Download size={17} aria-hidden />}{way.button}
-            </a>,
-            <ol key={`${format} steps`}>{way.steps.map((step, n) => <li key={n}>{step}</li>)}</ol>,
-          ];
+          return (
+            <div key={format} class="way">
+              {ways.length > 1 && <h3>For the {named(adds, "and")}</h3>}
+              <a class={i === 0 ? "button main" : "button"} href={address(format)} target={style ? "_blank" : undefined} rel="noreferrer">
+                {style ? <ExternalLink size={17} aria-hidden /> : <Download size={17} aria-hidden />}{way.button}
+              </a>
+              <ol>{way.steps.map((step, n) => <li key={n}>{step}</li>)}</ol>
+              {way.note && <p class="dim">{way.note}</p>}
+            </div>
+          );
         })
       )}
     </section>

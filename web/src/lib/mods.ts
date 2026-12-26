@@ -3,7 +3,7 @@
 import data from "../../../shared/mods.json";
 import type { Look } from "./look";
 
-export type Part = "base" | "interface" | "accent" | "gradient" | "blocks" | "blockStyle" | "wallpaper" | "fonts" | "layout";
+export type Part = "base" | "midnight" | "interface" | "accent" | "gradient" | "blocks" | "blockStyle" | "wallpaper" | "fonts" | "layout";
 export type FormatId = "theme" | "accent" | "addons" | "scratch-addons" | "style" | "desktop-style";
 export interface Mod {
   id: string;
@@ -11,6 +11,10 @@ export interface Mod {
   home: string;
   editor: string;
   formats: FormatId[];
+  /* What a format carries here, where it isn't the usual. */
+  carries?: Partial<Record<FormatId, Part[]>>;
+  /* The menu Addons is in, when it isn't on the menu bar itself. */
+  addonsMenu?: string;
   tryUrl?: string;
 }
 
@@ -19,8 +23,26 @@ const formats = data.formats as Record<FormatId, { name: string; carries: Part[]
 
 export const modNamed = (id: string) => mods.find((mod) => mod.id === id);
 
+const carriesOf = (mod: Mod, format: FormatId) => mod.carries?.[format] ?? formats[format].carries;
+
 export function carried(mod: Mod): Set<Part> {
-  return new Set(mod.formats.flatMap((format) => formats[format].carries));
+  return new Set(mod.formats.flatMap((format) => carriesOf(mod, format)));
+}
+
+export interface NamedPart {
+  part: Part;
+  name: string;
+}
+
+/* The files that bring these parts into a mod, each with the parts it adds to
+   the ones before it. A file that adds nothing isn't needed. */
+export function waysFor(mod: Mod, parts: NamedPart[]): { format: FormatId; adds: NamedPart[] }[] {
+  const done = new Set<Part>();
+  return mod.formats.flatMap((format) => {
+    const adds = parts.filter(({ part }) => carriesOf(mod, format).includes(part) && !done.has(part));
+    adds.forEach(({ part }) => done.add(part));
+    return adds.length > 0 ? [{ format, adds }] : [];
+  });
 }
 
 /* The look a mod ends up with once everything it takes is in. */
@@ -39,18 +61,22 @@ export function lookIn(look: Look, mod: Mod): Look {
 }
 
 /* What a person would notice in this look, in words. */
-export function partsOf(look: Look): { part: Part; name: string }[] {
-  const parts: { part: Part; name: string }[] = [{ part: "accent", name: "Accent colour" }];
+export function partsOf(look: Look): NamedPart[] {
+  const parts: NamedPart[] = [{ part: "accent", name: "Accent colour" }];
   if (look.gradient) parts.push({ part: "gradient", name: "Menu bar gradient" });
-  if (look.base !== "light") parts.push({ part: "base", name: look.base === "dark" ? "Dark interface" : "Midnight interface" });
+  if (look.base === "dark") parts.push({ part: "base", name: "Dark interface" });
+  if (look.base === "midnight") parts.push({ part: "midnight", name: "Midnight interface" });
   if (Object.keys(look.ui).length > 0) parts.push({ part: "interface", name: "Interface colours" });
-  if (Object.keys(look.blocks.colors).length > 0 || look.blocks.style !== "three") parts.push({ part: "blocks", name: "Block colours" });
+  if (Object.keys(look.blocks.colors).length > 0) parts.push({ part: "blocks", name: "Block colours" });
+  else if (look.blocks.style !== "three") parts.push({ part: "blockStyle", name: "Block colours" });
   if (look.wallpaper.url) parts.push({ part: "wallpaper", name: "Wallpaper" });
   if (look.fonts.system.length + look.fonts.google.length > 0) parts.push({ part: "fonts", name: "Fonts" });
   return parts;
 }
 
-export const PART_NAMES: { part: Part; name: string }[] = [
+export const PART_NAMES: NamedPart[] = [
+  { part: "accent", name: "Accent colour" },
+  { part: "base", name: "Light or dark" },
   { part: "gradient", name: "Gradient" },
   { part: "interface", name: "Interface colours" },
   { part: "blocks", name: "Block colours" },

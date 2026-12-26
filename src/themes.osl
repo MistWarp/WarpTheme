@@ -240,7 +240,7 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
         sendFile(c, "userstyle.css", "text/css; charset=utf-8", styleBody(look))
         return result.ok({})
       )
-      object? file = jsonFile(look, infoOf(found), format)
+      object? file = jsonFile(look, infoOf(found), format, mod)
       if file != null (
         if format == "theme" and onOldAddress(c) (
           file = withAccentStops(file)

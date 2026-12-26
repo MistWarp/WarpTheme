@@ -5,6 +5,7 @@ kept once and turned into whatever each mod takes: a MistWarp theme, a Stylus
 style, block colours for the addons, Scratch Addons settings and more.
 
 `shared/mods.json` lists the mods and how each one takes a theme.
+[docs/mods.md](docs/mods.md) says when each was last checked, and against what.
 
 ## Run it
 

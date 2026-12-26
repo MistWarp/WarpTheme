@@ -34,7 +34,7 @@
 *, ::before, ::after { box-sizing: border-box; }
 body { margin: 0; -webkit-text-size-adjust: 100%; }
 #app { min-height: 100dvh; display: flex; flex-direction: column; }
-h1, h2, p, ul, ol, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2, h3, p, ul, ol, fieldset { margin: 0; padding: 0; border: 0; }
 h1 { font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; line-height: 1.3; }
 h2 svg { color: var(--accent-text); flex: none; }
@@ -140,7 +140,11 @@ footer p + p { display: flex; gap: 18px; }
 .use .button { width: 100%; min-height: 42px; }
 .use ol { display: grid; gap: 6px; padding-left: 20px; }
 .use li::marker { color: var(--text-dim); }
-.use > p, .use ol { font-size: 13px; }
+.use p, .use ol { font-size: 13px; }
+.way { display: grid; gap: 10px; }
+.way + .way { margin-top: 8px; }
+.way h3 { font-size: 14px; }
+.ways { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
 
 .person { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
 section + section { margin-top: 48px; }

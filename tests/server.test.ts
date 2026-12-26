@@ -6,9 +6,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
+import modData from "../shared/mods.json";
 import plan from "../shared/picture.json";
 import { editorVariables } from "../web/src/lib/editor-variables";
 import { palette } from "../web/src/lib/look";
+import { mods, partsOf, waysFor } from "../web/src/lib/mods";
 import type { Look } from "../web/src/lib/look";
 
 const root = resolve(import.meta.dir, "..");
@@ -162,6 +164,66 @@ test("the files mods take read back as the same look", async () => {
   expect(scratch.look.ui).toMatchObject({ page: "#0b1b33", panel: "#203a6b", workspace: "#10263f" });
   expect(scratch.look.blocks.colors.motion).toBe("#e63946");
   expect((await api("POST", "/theme/detect-platform", "", { hello: 1 })).status).toBe(400);
+});
+
+test("Bilup's theme always has the colour stops it needs, and other files keep a plain accent", async () => {
+  const { uuids } = await publish("ann", [{ name: "Plain", look: { accent: { primary: "#19c37d" } } }]);
+  const accent = async (mod: string) =>
+    (await fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=${mod}&format=theme`).then((response) => response.json())).themes[0].accent;
+  expect(await accent("bilup")).toEqual({
+    colors: [{ color: "#19c37d", position: 0 }, { color: "#19c37d", position: 100 }],
+    direction: 90,
+    primaryColor: "#19c37d",
+  });
+  expect(await accent("mistwarp")).toEqual({ primaryColor: "#19c37d" });
+});
+
+test("AmpMod's file also sets its own colours addon, on a base whose menu bar words can be read", async () => {
+  const looks = [full, { accent: { primary: "#4c1d95" } }, { accent: { primary: "#4c1d95" }, menuBar: { text: "#101010" } }];
+  const { uuids } = await publish("ann", looks.map((look, i) => ({ name: `Amp ${i}`, look })));
+  const addons = (id: string, mod: string) =>
+    fetch(`${base}/api/theme/download?uuid=${id}&platform=${mod}&format=addons`).then((response) => response.json()).then((file) => file.addons);
+  const amp = await addons(uuids[0], "ampmod");
+  expect(amp["amp-customizable-colours"]).toEqual({
+    enabled: true,
+    settings: { base: "dark", accent: "#ff3d9a", menubar: "#ff3d9a", ui: "#0b1b33", workspace: "#10263f" },
+  });
+  expect(amp["editor-theme3"].settings["motion-color"]).toBe("#e63946");
+  expect((await addons(uuids[1], "ampmod"))["amp-customizable-colours"].settings.base).toBe("light-classic");
+  expect((await addons(uuids[2], "ampmod"))["amp-customizable-colours"].settings.base).toBe("light");
+  expect(Object.keys(await addons(uuids[0], "turbowarp"))).toEqual(["editor-theme3"]);
+});
+
+test("every way the site offers has a file, and older links still have theirs", async () => {
+  const { uuids } = await publish("ann", [{ name: "Every way", look: full }]);
+  const before: Record<string, string[]> = {
+    mistwarp: ["theme"], turbowarp: ["style", "addons"], "turbowarp-desktop": ["desktop-style", "addons"], scratch: ["scratch-addons"],
+    penguinmod: ["style", "addons"], nitrobolt: ["accent", "style"], bilup: ["style", "addons"], astraeditor: ["style", "addons"],
+    omniblocks: ["style", "addons"], "02engine": ["style", "addons"], ampmod: ["style", "addons"],
+  };
+  for (const [id, formats] of Object.entries(before))
+    for (const format of new Set([...formats, ...mods.find((mod) => mod.id === id)!.formats])) {
+      const path = format === "style" ? `/styles/${uuids[0]}/${id}.user.css` : `/api/theme/download?uuid=${uuids[0]}&platform=${id}&format=${format}`;
+      expect([id, format, (await fetch(base + path)).status]).toEqual([id, format, 200]);
+    }
+  expect(await fetch(`${base}/styles/${uuids[0]}/bilup.user.css`).then((response) => response.text())).toContain('domain("com.bilup.org"), domain("editor.bilup.org")');
+});
+
+test("an extension is only asked for when a theme has parts nothing built in takes", () => {
+  const look = { ...full, layout: {} } as unknown as Look;
+  const plain = { ...look, gradient: null, ui: {}, blocks: { style: "three", colors: {} }, wallpaper: { ...look.wallpaper, url: "" }, fonts: { system: [], google: [] } } as Look;
+  const ways = (id: string, of: Look) => waysFor(mods.find((mod) => mod.id === id)!, partsOf(of)).map(({ format, adds }) => [format, ...adds.map((entry) => entry.part)]);
+  expect(ways("bilup", plain)).toEqual([["theme", "accent", "base"]]);
+  expect(ways("ampmod", plain)).toEqual([["addons", "accent", "base"]]);
+  expect(ways("nitrobolt", plain)).toEqual([["accent", "accent", "base"]]);
+  expect(ways("turbowarp", plain)).toEqual([["style", "accent", "base"]]);
+  expect(ways("nitrobolt", { ...plain, base: "midnight" })).toEqual([["accent", "accent"], ["style", "midnight"]]);
+  expect(ways("bilup", look)).toEqual([["theme", "accent", "gradient", "base", "wallpaper", "fonts"], ["addons", "blocks"], ["style", "interface"]]);
+});
+
+test("every mod says when it was last checked", () => {
+  const note = readFileSync(join(root, "docs/mods.md"), "utf8");
+  for (const mod of modData.mods) expect(note).toMatch(new RegExp(`^\\| ${mod.name} \\| \\d{4}-\\d\\d-\\d\\d \\|`, "m"));
 });
 
 test("each style is for its own mod, and only mods that take one have one", async () => {

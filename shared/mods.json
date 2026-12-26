@@ -4,6 +4,7 @@
    "name": "Theme file",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
@@ -22,8 +23,9 @@
    ]
   },
   "addons": {
-   "name": "Block colours file",
+   "name": "Addons settings",
    "carries": [
+    "blockStyle",
     "blocks"
    ]
   },
@@ -31,8 +33,10 @@
    "name": "Scratch Addons settings",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
+    "blockStyle",
     "blocks"
    ]
   },
@@ -40,6 +44,7 @@
    "name": "Style",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
@@ -50,6 +55,7 @@
    "name": "Style file",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
@@ -80,8 +86,8 @@
     "turbowarp.org"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -91,8 +97,8 @@
    "editor": "https://desktop.turbowarp.org",
    "sites": [],
    "formats": [
-    "desktop-style",
-    "addons"
+    "addons",
+    "desktop-style"
    ]
   },
   {
@@ -116,8 +122,8 @@
     "studio.penguinmod.com"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ],
    "fixedColours": true
   },
@@ -132,20 +138,43 @@
    "formats": [
     "accent",
     "style"
-   ]
+   ],
+   "carries": {
+    "accent": [
+     "base",
+     "accent",
+     "gradient"
+    ]
+   }
   },
   {
    "id": "bilup",
    "name": "Bilup",
    "home": "https://www.bilup.org",
-   "editor": "https://editor.bilup.org/editor",
+   "editor": "https://com.bilup.org/editor.html",
    "sites": [
+    "com.bilup.org",
     "editor.bilup.org"
    ],
    "formats": [
-    "style",
-    "addons"
-   ]
+    "theme",
+    "addons",
+    "style"
+   ],
+   "carries": {
+    "theme": [
+     "base",
+     "midnight",
+     "accent",
+     "gradient",
+     "blockStyle",
+     "wallpaper",
+     "fonts",
+     "layout"
+    ]
+   },
+   "addonsMenu": "Edit",
+   "accentStops": true
   },
   {
    "id": "astraeditor",
@@ -156,8 +185,8 @@
     "editors.astras.top"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -170,8 +199,8 @@
     "omniblocks.github.io"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -183,8 +212,8 @@
     "02engine.org"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -196,9 +225,19 @@
     "ampmod.codeberg.page"
    ],
    "formats": [
-    "style",
-    "addons"
-   ]
+    "addons",
+    "style"
+   ],
+   "carries": {
+    "addons": [
+     "base",
+     "accent",
+     "blockStyle",
+     "blocks"
+    ]
+   },
+   "addonsMenu": "Settings",
+   "coloursAddon": true
   }
  ]
 }
