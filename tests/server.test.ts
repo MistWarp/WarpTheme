@@ -31,6 +31,7 @@ const filed: any[] = [];
 let mood: "fine" | "down" | "lost" | "stranger" | "refuse" | "limited" | "elsewhere" | "garbled" | "redirect" = "fine";
 let unreadable = false;
 let listReads = 0;
+let posts = 0;
 const elsewhere: string[] = [];
 const wrongSecrets: string[] = [];
 
@@ -45,17 +46,24 @@ async function roturReports(request: Request, path: string) {
   if (mood === "redirect") return Response.redirect(`http://localhost:${other.port}/`, 307);
   if (request.method === "GET") {
     listReads++;
-    return unreadable ? new Response("{", { status: 200 }) : Response.json({ reports: filed.map((each) => ({ ...each, reporter: each.reporter ? { id: each.reporter } : null })) });
+    return unreadable ? new Response("{", { status: 200 }) : Response.json({ reports: filed.map((each) => ({ ...each, reporter: each.reporter && !each.direct ? { id: each.reporter } : null })) });
   }
   const body: any = await request.json();
   const [, id, action] = path.split("/").slice(-3);
   if (action === "resolve") {
     const report = filed.find((each) => each.id === id);
-    if (!report) return Response.json({}, { status: 404 });
+    if (!report) return Response.json({ error: "report not found" }, { status: 404 });
     if (report.status === "escalated") return Response.json({}, { status: 409 });
     Object.assign(report, { status: body.outcome, resolvedTimes: (report.resolvedTimes ?? 0) + 1 });
     return Response.json(report);
   }
+  if (action === "escalate") {
+    const report = filed.find((each) => each.id === id);
+    if (report.escalated) return Response.json({}, { status: 409 });
+    Object.assign(report, { status: "escalated", escalated: true, note: body.note });
+    return Response.json(report);
+  }
+  posts++;
   if (mood === "refuse") return Response.json({ error: "target_user not found" }, { status: 404 });
   if (mood === "stranger" && body.reporter) return Response.json({ error: "reporter must be one of the app's users" }, { status: 400 });
   if (body.reporter && filed.some((each) => each.reporter === body.reporter && each.target_id === body.target_id && ["open", "escalated"].includes(each.status))) {
@@ -600,6 +608,51 @@ test("someone can't send more reports by removing their data, or without their n
   await until("both to share one", async () => (await reportsOf(again[0])).every((each: any) => each.rotur === "filed"));
   expect(filedFor(again[0]).length).toBe(1);
 }, 60000);
+
+test("a new report isn't settled along with the last one", async () => {
+  const { uuids } = await publish("bob", [{ name: "Twice", look: full }]);
+  mood = "down";
+  await report("gil", uuids[0], "spam", "First");
+  await settle((await reportsOf(uuids[0]))[0].id, "dismiss");
+  await report("gil", uuids[0], "sexual", "Second");
+  await Bun.sleep(400);
+  mood = "fine";
+  await until("both to be filed", () => filedFor(uuids[0]).length === 2);
+  await Bun.sleep(600);
+  expect(filedFor(uuids[0]).map((each) => [each.reason, each.status])).toEqual([["First", "dismissed"], ["Second", "open"]]);
+  expect((await reportsOf(uuids[0])).map((each: any) => [each.reason, each.status]).sort()).toEqual([["First", "resolved"], ["Second", "open"]]);
+  // An answer from something that isn't Rotur doesn't count as told.
+  mood = "elsewhere";
+  await settle((await reportsOf(uuids[0])).find((each: any) => each.reason === "Second").id, "dismiss");
+  await Bun.sleep(500);
+  mood = "fine";
+  await until("Rotur to hear in the end", () => filedFor(uuids[0])[1].status === "dismissed");
+});
+
+test("an urgent report reaches Rotur's staff even when a milder one is open there", async () => {
+  people.hal = { id: "id-hal", username: "hal" };
+  const signIn = async () => (tokens.hal = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:hal")).token);
+  await signIn();
+  const { uuids } = await publish("bob", ["Mild then urgent", "Sent on Rotur"].map((name) => ({ name, look: full })));
+  await report("hal", uuids[0], "spam", "");
+  await until("the first to be filed", () => filedFor(uuids[0]).length === 1);
+  await api("DELETE", "/settings/user-data", "hal");
+  await signIn();
+  await report("hal", uuids[0], "csea", "Look at the wallpaper");
+  await until("staff to have it", () => filedFor(uuids[0])[0].escalated);
+  expect(filedFor(uuids[0])).toHaveLength(1);
+  expect(filedFor(uuids[0])[0].note).toBe("Reported again as csea: Look at the wallpaper");
+  await until("that to show here", async () => (await reportsOf(uuids[0])).some((each: any) => each.category === "csea" && each.escalated));
+
+  // Rotur doesn't say who sent this one, so there's nothing to share.
+  filed.push({ id: "direct", target_id: `theme:${uuids[1]}`, reporter: "id-hal", direct: true, status: "open", snapshot: "" });
+  const before = posts;
+  await report("hal", uuids[1], "spam", "");
+  await Bun.sleep(1200);
+  expect(posts - before).toBe(1);
+  expect(filedFor(uuids[1])).toHaveLength(1);
+  expect((await reportsOf(uuids[1]))[0]).toMatchObject({ status: "open", rotur: "waiting" });
+});
 
 test("only admins removing a theme make Rotur be asked again", async () => {
   const { uuids } = await publish("bob", Array.from({ length: 10 }, (_, i) => ({ name: `Short lived ${i}`, look: { base: "dark" } })));

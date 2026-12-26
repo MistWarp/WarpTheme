@@ -10,7 +10,7 @@ import { Missing } from "./Missing";
 function progress(report: Report): string {
   if (report.rotur === "settled") return report.themeUp ? "Rotur acted on this, but the theme is still up." : "Rotur acted on this.";
   if (report.escalated) return "Rotur's safety team has this too.";
-  if (report.rotur === "waiting" || report.rotur === "sending") return "Not sent to Rotur yet. It's tried again every minute.";
+  if (report.rotur === "waiting" || report.rotur === "sending") return "Rotur doesn't have this yet. It's sent again until it does.";
   if (report.rotur === "refused") return "Rotur couldn't take this one, so it's only here.";
   return "";
 }
