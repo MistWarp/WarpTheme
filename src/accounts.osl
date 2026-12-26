@@ -115,6 +115,7 @@ def removeAccount(string userId) (
     change("DELETE FROM users WHERE id = ?", [userId])
     return result.ok(true)
   )).unwrap()
+  picturesChanged()
 )
 
 def handleDeleteData(*serve.Context c, Viewer viewer) result<object, Failure> (

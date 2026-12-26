@@ -38,6 +38,11 @@ def oneLine(string value) string (
   return regex.replace("[\\x{0}-\\x{1f}\\x{7f}-\\x{9f}\\x{2028}\\x{2029}]+", value, " ").strip()
 )
 
+// A value as one part of an address.
+def inPath(string value) string (
+  return url.escape(value).replace("+", "%20")
+)
+
 def asObject(any value) object (
   return value.assertElse(object, {})
 )

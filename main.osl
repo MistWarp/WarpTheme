@@ -17,6 +17,7 @@ import "std:thread"
 import "std:colors"
 import "std:date"
 import "std:process"
+import "std:img"
 
 import "./src/config.osl"
 import "./src/store.osl"
@@ -25,6 +26,7 @@ import "./src/readers.osl"
 import "./src/exports.osl"
 import "./src/accounts.osl"
 import "./src/themes.osl"
+import "./src/pictures.osl"
 import "./src/reports.osl"
 import "./src/legacy.osl"
 import "./src/pages.osl"
@@ -135,15 +137,17 @@ api.any("/{path...}", def(*serve.Context c) -> (
 ))
 
 app.get("/styles/:id/:file", open(handleStyle))
+app.get("/pictures/:id/:name", open(handlePicture))
 app.static("/assets", fs.joinPath(publicDir, "assets"))
 app.static("/mods", fs.joinPath(publicDir, "mods"))
 app.staticFile("/favicon.svg", fs.joinPath(publicDir, "favicon.svg"))
+app.staticFile("/link.png", fs.joinPath(publicDir, "link.png"))
 
-app.get("/", plainPage(""))
-app.get("/make", plainPage("Make a theme"))
-app.get("/supported-mods", plainPage("Supported mods"))
-app.get("/me", plainPage("Your themes"))
-app.get("/reports", plainPage("Reports"))
+app.get("/", plainPage("", DESCRIPTION))
+app.get("/make", plainPage("Make a theme", "Pick colours, gradients, blocks, a wallpaper and fonts, see them on the editor, then use the theme or share it."))
+app.get("/supported-mods", plainPage("Supported mods", "Which Scratch mods can use a theme from Scratch Theme, what each one takes, and how to add it."))
+app.get("/me", plainPage("Your themes", "The themes you've made and the ones you like."))
+app.get("/reports", plainPage("Reports", "Reported themes waiting for a decision."))
 app.get("/theme/:id", themePage)
 app.get("/by/:username", personPage)
 
@@ -161,5 +165,6 @@ app.get("/about", goTo("/supported-mods"))
 app.get("/{path...}", missingPage)
 
 void thread.new(accountSweepLoop)
+picturesChanged()
 log "Scratch Theme listening on port " ++ port ++ " for " ++ appURL
 app.run(":" ++ port)

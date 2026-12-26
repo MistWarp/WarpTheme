@@ -23,7 +23,7 @@ working on the web app, run `bun run dev` in `web/` beside the server.
 | `PORT` | `5609` | |
 | `APP_URL` | `http://localhost:5609` | Its public address |
 | `OLD_HOSTS` | `warptheme.mistium.com` | Hosts whose pages move to `APP_URL`; their API keeps answering |
-| `DATA_DIR` | `data` | Holds `themes.db`. Data files from WarpTheme are brought in the first time |
+| `DATA_DIR` | `data` | Holds `themes.db` and the themes' link pictures. Data files from WarpTheme are brought in the first time |
 | `PUBLIC_DIR`, `SHARED_DIR` | `public`, `shared` | |
 | `ROTUR_API_URL` | `https://api.rotur.dev` | |
 | `ADMIN_USERS` | `mist` | Rotur names, split by commas, who can remove any theme and settle reports |
@@ -41,6 +41,13 @@ Previews are the real MistWarp editor, saved as still HTML and CSS in
 `web/src/editor`. When the editor's look changes, take it again with
 `tools/capture-editor.mjs`. MistWarp keeps a copy in
 `src/components/theme-still`.
+
+## Link pictures
+
+A link to a theme shows the editor wearing it. The server works each picture
+out from `shared/picture.png` and `shared/picture.json`, keeps it in
+`DATA_DIR/pictures`, and draws the missing ones when it starts. After taking the
+editor again, run `tools/capture-picture.ts` too.
 
 ## API
 

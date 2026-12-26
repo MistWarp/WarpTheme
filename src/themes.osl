@@ -341,6 +341,7 @@ def handlePublish(*serve.Context c, Viewer viewer) result<object, Failure> (
     )
     return result.ok(true)
   )).unwrap()
+  picturesChanged()
   if ids.len == 0 return result.err(fail(400, "too_many", "you can have at most 100 themes; delete one first"))
   return result.ok({uuids: ids, errors: errors, warnings: warnings})
 )
@@ -361,6 +362,7 @@ def handleEdit(*serve.Context c, Viewer viewer) result<object, Failure> (
     change("UPDATE themes SET name = ?, description = ?, look = ?, hues = ?, updated_at = ? WHERE id = ?", [words.name, words.description, saved, hueNames(look), timestamp, found.id])
     return result.ok(true)
   )).unwrap()
+  picturesChanged()
   return result.ok({})
 )
 
@@ -369,6 +371,7 @@ def removeTheme(string id) (
     change("DELETE FROM themes WHERE id = ?", [id])
     return result.ok(true)
   )).unwrap()
+  picturesChanged()
 )
 
 def handleDelete(*serve.Context c, Viewer viewer) result<object, Failure> (
