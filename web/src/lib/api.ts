@@ -20,9 +20,21 @@ export interface Report {
   id: string;
   themeUuid: string;
   themeName: string;
+  /* Whether the theme is still on the site. */
+  themeUp: boolean;
   reporterName: string;
+  category: string;
   reason: string;
+  /* The theme as it was when reported. Empty on the oldest reports. */
+  snapshot: string;
   createdAt: number;
+  status: "open" | "resolved";
+  action: "" | "dismiss" | "delete-theme" | "rotur";
+  resolvedAt: number;
+  /* How far it got with Rotur. Empty on reports from before they went there. */
+  rotur: "" | "waiting" | "sending" | "filed" | "settled" | "refused";
+  /* Whether Rotur's own staff have it. */
+  escalated: boolean;
 }
 
 export class ApiError extends Error {

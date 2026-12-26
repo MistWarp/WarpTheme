@@ -68,7 +68,17 @@ const<string[]> MIGRATIONS = [
     resolved_by TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
     resolved_at INTEGER NOT NULL DEFAULT 0
-  );`
+  );`,
+  // rotur is how far a report got: '' for one from before reports went to
+  // Rotur, then 'waiting', 'sending', 'filed' and 'settled' there, or 'refused'.
+  // rotur_outcome is what Rotur still has to be told about it.
+  `ALTER TABLE reports ADD COLUMN category TEXT NOT NULL DEFAULT 'other';
+  ALTER TABLE reports ADD COLUMN snapshot TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reports ADD COLUMN rotur TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reports ADD COLUMN rotur_id TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reports ADD COLUMN rotur_tried_at INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE reports ADD COLUMN rotur_outcome TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reports ADD COLUMN escalated INTEGER NOT NULL DEFAULT 0;`
 ]
 
 def openDatabase() *db.DB (

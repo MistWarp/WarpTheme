@@ -27,6 +27,9 @@ working on the web app, run `bun run dev` in `web/` beside the server.
 | `DATA_DIR` | `data` | Holds `themes.db` and the themes' link pictures. Data files from WarpTheme are brought in the first time |
 | `PUBLIC_DIR`, `SHARED_DIR` | `public`, `shared` | |
 | `ROTUR_API_URL` | `https://api.rotur.dev` | |
+| `ROTUR_LOCAL_API_URL` | `http://127.0.0.1:5602` | Rotur's API on this machine, for filing reports. Only a loopback address works |
+| `ROTUR_SERVICE_SECRET` | | The secret Rotur's API shares with the services beside it. Reports wait here without it |
+| `REPORT_RETRY_MS` | `60000` | How long until a report Rotur didn't take is tried again |
 | `ADMIN_USERS` | `mist` | Rotur names, split by commas, who can remove any theme and settle reports |
 
 ## Tests
@@ -49,6 +52,15 @@ A link to a theme shows the editor wearing it. The server works each picture
 out from `shared/picture.png` and `shared/picture.json`, keeps it in
 `DATA_DIR/pictures`, and draws the missing ones when it starts. After taking the
 editor again, run `tools/capture-picture.ts` too.
+
+## Reports
+
+A report is saved here, then filed with Rotur under the official `mistwarp`
+app, with the theme as it was at the time. If Rotur is down it's tried again
+until it gets there. Settling a report at `/reports`, or removing the theme as
+an admin, settles it in Rotur. What's decided in Rotur comes back within a
+minute. `shared/reports.json` has the reasons people can pick and Rotur's
+category for each. Reports from before 3.3.0 stay here and are never sent.
 
 ## API
 

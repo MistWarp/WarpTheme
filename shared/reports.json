@@ -1,0 +1,16 @@
+{
+ "reasons": [
+  { "id": "spam", "category": "spam", "label": "Spam or misleading" },
+  { "id": "harassment", "category": "harassment", "label": "Harassment or bullying" },
+  { "id": "hate", "category": "hate", "label": "Hate against people for who they are" },
+  { "id": "sexual", "category": "sexual", "label": "Sexual or explicit content" },
+  { "id": "violence", "category": "violence", "label": "Violence or gore" },
+  { "id": "scam", "category": "scam", "label": "A scam" },
+  { "id": "copyright", "category": "other", "label": "Copyright or credit problem" },
+  { "id": "other", "category": "other", "label": "Something else" },
+  { "id": "csea", "category": "csea", "label": "Sexual content involving a child", "urgent": true },
+  { "id": "threat_to_life", "category": "threat_to_life", "label": "A threat to someone's life", "urgent": true },
+  { "id": "self_harm", "category": "self_harm", "label": "Encouraging suicide or self-harm", "urgent": true },
+  { "id": "terrorism", "category": "terrorism", "label": "Terrorism", "urgent": true }
+ ]
+}

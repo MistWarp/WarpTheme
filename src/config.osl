@@ -31,6 +31,8 @@ object editorData = sharedFile("editor.json")
 object accentData = sharedFile("accents.json")
 // Every mod Scratch Theme can make a theme for, and how each takes it.
 object modData = sharedFile("mods.json")
+// Why someone can report a theme, and Rotur's category for each.
+object reportData = sharedFile("reports.json")
 
 // Text as one line. Some readers also end a line at the last three characters
 // here, so they go with the other control characters.
