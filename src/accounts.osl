@@ -13,9 +13,16 @@ def sessionHash(string token) string (
   return crypto.sha256("scratch-theme:" ++ token)
 )
 
+// Whether a request may use the cookie. Browsers send it from other pages on
+// the same domain too, so a change also has to come from one of our own.
+def ownPage(*serve.Context c) boolean (
+  return c.method() == "GET" or c.method() == "HEAD" or c.header("Origin") == ownOrigin
+)
+
 def requestToken(*serve.Context c) string (
   string token = c.bearer() ?? ""
   if token != "" return token
+  if !ownPage(c) return ""
   return c.cookie(SESSION_COOKIE) ?? ""
 )
 
@@ -66,7 +73,9 @@ def handleSignIn(*serve.Context c, Viewer _viewer) result<object, Failure> (
   object account = checkValidator(key, validator)!
   string username = text(account.username)
   string token = openSession(text(account.id), username)
-  c.setCookie(SESSION_COOKIE, token, {maxAge: SESSION_LIFETIME_MS, secure: appURL.startsWith("https://")})
+  if ownPage(c) (
+    c.setCookie(SESSION_COOKIE, token, {maxAge: SESSION_LIFETIME_MS, secure: appURL.startsWith("https://")})
+  )
   return result.ok({token: token, sessionId: token, username: username, isAdmin: adminUsers.contains(username.toLower())})
 )
 

@@ -97,6 +97,12 @@ def detectMod(object data) string (
   return ""
 )
 
+// Whether a theme had a wallpaper that couldn't come along: only pictures on
+// the web can.
+def lostWallpaper(object given, object look) boolean (
+  return text(asObject(given.wallpaper).url).trim() != "" and text(asObject(look.wallpaper).url) == ""
+)
+
 // Reads one theme file: { look, mod, name, description }.
 def readTheme(object data) result<object, Failure> (
   if typeof(data.look) == "object" (
@@ -121,6 +127,8 @@ def readTheme(object data) result<object, Failure> (
 
 // The look of a theme the first version saved.
 def legacyLook(object theme, string mod) object (
+  // The oldest files hold a MistWarp theme as it was exported.
+  if typeof(theme.colors) != "object" return cleanLook(mistwarpLook(theme))
   object saved = asObject(theme.colors)
   object platforms = asObject(theme.platformData)
   object extra = asObject(platforms.mistwarp)

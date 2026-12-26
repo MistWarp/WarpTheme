@@ -1,6 +1,7 @@
 // Settings, and the data files shared with the web app.
 
 string appURL = env.get("APP_URL", "http://localhost:5609")
+string ownOrigin = appURL.split("/").trim(1, 3).join("/")
 string port = env.get("PORT", "5609")
 string dataDir = env.get("DATA_DIR", "data")
 string publicDir = env.get("PUBLIC_DIR", "public")
@@ -30,6 +31,12 @@ object editorData = sharedFile("editor.json")
 object accentData = sharedFile("accents.json")
 // Every mod Scratch Theme can make a theme for, and how each takes it.
 object modData = sharedFile("mods.json")
+
+// Text as one line. Some readers also end a line at the last three characters
+// here, so they go with the other control characters.
+def oneLine(string value) string (
+  return regex.replace("[\\x{0}-\\x{1f}\\x{7f}-\\x{9f}\\x{2028}\\x{2029}]+", value, " ").strip()
+)
 
 def asObject(any value) object (
   return value.assertElse(object, {})

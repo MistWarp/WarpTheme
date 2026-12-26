@@ -236,6 +236,9 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
       )
       object? file = jsonFile(look, infoOf(found), format)
       if file != null (
+        if format == "theme" and oldHosts.contains(c.host().toLower()) (
+          file = withAccentStops(file)
+        )
         countDownload(c, text(found.id), viewer)
         sendFile(c, fileName(found, "-" ++ modId ++ ".json"), "application/json; charset=utf-8", json.stringify(file))
         return result.ok({})
@@ -267,7 +270,7 @@ def handleDetect(*serve.Context c, Viewer _viewer) result<object, Failure> (
 
 // The name and description people see, checked.
 def checkedWords(any name, any description) result<object, Failure> (
-  string cleanName = text(name).strip()
+  string cleanName = oneLine(text(name))
   string cleanDescription = text(description).strip()
   if cleanName == "" return result.err(fail(400, "missing_name", "theme name is required"))
   if cleanName.len > MAX_NAME return result.err(fail(400, "long_name", "theme names must be 100 characters or fewer"))
@@ -280,6 +283,7 @@ def readUpload(object item) result<object, Failure> (
   object words = checkedWords(item.name, item.description)!
   if typeof(item.look) == "object" (
     words.look = cleanLook(asObject(item.look))
+    words.lostWallpaper = lostWallpaper(asObject(item.look), asObject(words.look))
     words.madeFor = "any"
   ) else (
     string mod = text(item.platform).toLower()
@@ -288,6 +292,8 @@ def readUpload(object item) result<object, Failure> (
     if json.stringify(file).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
     object read = readTheme(file)!
     words.look = read.look
+    object source = if typeof(file.themes) == "array" then asObject(asArray(file.themes)[1]) else file
+    words.lostWallpaper = lostWallpaper(source, asObject(read.look))
     words.madeFor = mod
   )
   if json.stringify(words.look).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
@@ -298,8 +304,6 @@ def handlePublish(*serve.Context c, Viewer viewer) result<object, Failure> (
   array items = asArray(c.bodyJSON().themes)
   if items.len == 0 return result.err(fail(400, "no_themes", "no themes to upload"))
   if items.len > 20 return result.err(fail(400, "too_many", "publish at most 20 themes at once"))
-  number have = asObject(row("SELECT COUNT(*) AS n FROM themes WHERE author_id = ?", [viewer.id])).n.toNum()
-  if have + items.len > MAX_THEMES_EACH return result.err(fail(400, "too_many", "you can have at most 100 themes; delete one first"))
 
   object[] uploads = []
   string[] errors = []
@@ -313,7 +317,11 @@ def handlePublish(*serve.Context c, Viewer viewer) result<object, Failure> (
   )
   if uploads.len == 0 return result.err(fail(400, "bad_theme", errors[1]))
   string[] ids = []
+  string[] warnings = []
   void writing(def() -> (
+    // Counted inside the transaction, so publishing in parallel can't pass the limit.
+    number have = asObject(row("SELECT COUNT(*) AS n FROM themes WHERE author_id = ?", [viewer.id])).n.toNum()
+    if have + uploads.len > MAX_THEMES_EACH return result.ok(false)
     for upload in uploads (
       string id = crypto.randomHex(6)
       object look = asObject(upload.look)
@@ -322,10 +330,14 @@ def handlePublish(*serve.Context c, Viewer viewer) result<object, Failure> (
         [id, viewer.id, upload.name, upload.description, upload.madeFor, json.stringify(look), hueNames(look), timestamp, timestamp]
       )
       ids.append(id)
+      if upload.lostWallpaper == true (
+        warnings.append("The wallpaper of '" ++ text(upload.name) ++ "' was left out. Only a picture with a web address can be shared.")
+      )
     )
     return result.ok(true)
   )).unwrap()
-  return result.ok({uuids: ids, errors: errors})
+  if ids.len == 0 return result.err(fail(400, "too_many", "you can have at most 100 themes; delete one first"))
+  return result.ok({uuids: ids, errors: errors, warnings: warnings})
 )
 
 // PUT /theme and /theme/name: a new name, description or look.

@@ -60,6 +60,9 @@ def importLegacy() (
         string author = text(saved.author)
         string mod = text(saved.platform).toLower()
         object look = legacyLook(asObject(saved.theme), mod)
+        if lostWallpaper(asObject(saved.theme), look) (
+          log "import: left out the wallpaper of theme " ++ id ++ ", which isn't a web address"
+        )
         number created = legacyTime(asObject(index[id]).createdAt, legacyTime(saved.timestamp, timestamp))
         change("INSERT OR IGNORE INTO users (id, username, created_at) VALUES (?, ?, ?)", [author, author, created])
         change(

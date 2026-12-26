@@ -116,7 +116,7 @@ test("nothing in a look can end up as anything but colours, https addresses and 
         fonts: { google: ['Nunito"; }', "Fredoka"] },
       },
     },
-    { name: "Plain address", look: { ...full, wallpaper: { url: "http://x.example/a.png" } } },
+    { name: "Plain address", look: { ...full, wallpaper: { url: "javascript:alert(1)//x.png" } } },
   ]);
   const { look } = await read(uuids[0]);
   expect(look.base).toBe("light");
@@ -169,6 +169,52 @@ test("each style is for its own mod, and only mods that take one have one", asyn
   expect(style.slice(0, style.indexOf("==/UserStyle==")).split("*/").length).toBe(1);
   expect((await fetch(`${base}/styles/${uuids[0]}/scratch.user.css`)).status).toBe(400);
   expect((await fetch(`${base}/styles/${uuids[0]}/nothing.user.css`)).status).toBe(404);
+});
+
+test("a name can't add its own line to a style", async () => {
+  const { uuids } = await publish("ann", [{ name: "Nice\u2028@updateURL https://evil.example/x.user.css\u2029\u0085\n.", look: full }]);
+  const style = await fetch(`${base}/styles/${uuids[0]}/turbowarp.user.css`).then((response) => response.text());
+  const names = style.split(/[\r\n\u0085\u2028\u2029]/).filter((line) => line.includes("evil.example"));
+  expect(names.length).toBe(2);
+  for (const line of names) expect(line).toMatch(/^@(name|description) /);
+});
+
+test("the cookie only makes changes from our own pages", async () => {
+  const signIn = (origin: string) => fetch(`${base}/api/auth?key=scratch-theme&v=scratch-theme:ann`, { method: "POST", headers: { Origin: origin } });
+  expect((await signIn("https://other.example")).headers.get("set-cookie")).toBeNull();
+  const cookie = (await signIn("https://theme.example")).headers.get("set-cookie")!.split(";")[0];
+  const change = (origin?: string) =>
+    fetch(`${base}/api/theme`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "text/plain", ...(origin && { Origin: origin }) }, body: JSON.stringify({ themes: [{ name: "Forged", look: full }] }) });
+  expect((await change("https://sub.theme.example")).status).toBe(401);
+  expect((await change()).status).toBe(401);
+  expect((await change("https://theme.example")).status).toBe(200);
+  expect(((await fetch(`${base}/api/user`, { headers: { Cookie: cookie } }).then((response) => response.json())) as any).user.username).toBe("ann");
+});
+
+test("one account can't pass 100 themes, even all at once", async () => {
+  people.max = { id: "id-max", username: "max" };
+  tokens.max = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:max")).token;
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Many ${i}`, look: full }));
+  const statuses = await Promise.all(Array.from({ length: 8 }, () => publish("max", twenty).then((result) => result.status)));
+  expect(statuses.filter((status) => status === 200).length).toBe(5);
+  expect((await api("GET", "/user/themes?username=max")).themes.length).toBe(100);
+  await api("DELETE", "/settings/user-data", "max");
+});
+
+test("wallpapers move to https, and one that can't be shared is said", async () => {
+  const wall = (url: string) => ({ name: "Wall", platform: "mistwarp", themeJson: { accent: "blue", gui: "dark", blocks: "three", wallpaper: { url } } });
+  const { uuids, warnings } = (await publish("ann", [wall("http://x.example/a.png"), wall("data:image/png;base64,AAAA")])) as any;
+  expect((await read(uuids[0])).look.wallpaper.url).toBe("https://x.example/a.png");
+  expect((await read(uuids[1])).look.wallpaper.url).toBe("");
+  expect(warnings.length).toBe(1);
+});
+
+test("the old address gives plain accents with colour stops", async () => {
+  const { uuids } = await publish("ann", [{ name: "Plain", look: { ...full, gradient: null } }]);
+  const accent = (host?: string) =>
+    fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=mistwarp`, { headers: host ? { Host: host } : {} }).then(async (response) => ((await response.json()) as any).themes[0].accent);
+  expect(await accent()).toEqual({ primaryColor: "#ff3d9a" });
+  expect((await accent("old.example")).colors.map((stop: { color: string }) => stop.color)).toEqual(["#ff3d9a", "#ff3d9a"]);
 });
 
 test("only the author changes a theme, and only the author or an admin deletes it", async () => {
@@ -247,6 +293,7 @@ function oldData(name: string) {
   const write = (path: string, value: unknown) => writeFileSync(join(data, path), JSON.stringify(value));
   write("users/u1.json", { id: "u1", username: "zed", createdAt: "2025-01-02T03:04:05Z" });
   write("themes/t1.json", { name: "Old", description: "From before", author: "u1", platform: "mistwarp", timestamp: 1735787045000, theme: { colors: { primary: "#123456", gradient: [{ color: "#123456", position: 0 }, { color: "#abcdef", position: 100 }], gradientDirection: 90 }, platformData: { mistwarp: { gui: "dark", blocks: "three" } } } });
+  write("themes/t2.json", { name: "Oldest", author: "u1", platform: "mistwarp", timestamp: 1735787045000, theme: { accent: { colors: [{ color: "#112233", position: 0 }, { color: "#445566", position: 100 }], direction: 45 }, gui: "dark", blocks: "high-contrast", menuBarAlign: "center" } });
   write("ratings/t1.json", { userRatings: { u2: "like", u3: "dislike" } });
   write("downloads/t1.json", { downloads: ["u2", "", ""] });
   return data;
@@ -260,6 +307,8 @@ test("the first version's files come across once and stay where they are", async
     const { theme } = (await fetch(`${at}/api/theme?uuid=t1`).then((response) => response.json())) as any;
     expect(theme).toMatchObject({ name: "Old", authorName: "zed", likes: 1, dislikes: 1, downloads: 3 });
     expect(theme.look).toMatchObject({ base: "dark", accent: { primary: "#123456" }, gradient: { direction: 90 } });
+    const oldest = ((await fetch(`${at}/api/theme?uuid=t2`).then((response) => response.json())) as any).theme.look;
+    expect(oldest).toMatchObject({ base: "dark", accent: { primary: "#112233" }, gradient: { direction: 45 }, blocks: { style: "high-contrast" }, menuBar: { align: "center" } });
     server.kill();
     await server.exited;
   }

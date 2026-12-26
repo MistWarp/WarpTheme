@@ -73,9 +73,12 @@ def oneOf(any value, const<string[]> allowed, string fallback) string (
 )
 
 // Only https addresses, with the characters that could end a CSS string or an
-// attribute percent-encoded.
+// attribute percent-encoded. An http address is asked for over https.
 def safeAddress(any value) string (
   string given = text(value).trim()
+  if given.toLower().startsWith("http://") (
+    given = "https://" ++ given.trim(8, -1)
+  )
   if given.len > 2000 or !given.toLower().startsWith("https://") return ""
   if regex.match(`[\\x00-\\x20]`, given) return ""
   return given.replace("\\", "%5C").replace("\"", "%22").replace("'", "%27").replace("(", "%28").replace(")", "%29").replace("<", "%3C").replace(">", "%3E")

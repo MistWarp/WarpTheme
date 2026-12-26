@@ -20,6 +20,17 @@ def mistwarpAccent(object look) object (
   return {colors: gradient.stops, direction: gradient.direction, primaryColor: primary}
 )
 
+// MistWarp builds from before the move only take an accent with colour stops.
+// They ask the old address.
+def withAccentStops(object file) object (
+  object accent = asObject(asObject(asArray(file.themes)[1]).accent)
+  if !accent.contains("colors") (
+    accent.colors = [{color: accent.primaryColor, position: 0}, {color: accent.primaryColor, position: 100}]
+    accent.direction = 90
+  )
+  return file
+)
+
 // The theme file MistWarp exports and imports.
 def themeFile(object look, ThemeInfo info) object (
   object menuBar = asObject(look.menuBar)
@@ -252,7 +263,7 @@ def styleBody(object look) string (
 )
 
 def commentLine(string value) string (
-  return regex.replace("[\\x00-\\x1f]+", value.replace("*/", "* /"), " ").trim()
+  return oneLine(value).replace("*/", "* /")
 )
 
 // PenguinMod builds its accent and white panels in, so these say them again
