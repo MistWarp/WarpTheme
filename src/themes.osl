@@ -231,6 +231,9 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
   object? mod = findMod(modId)
   if mod == null return result.err(fail(400, "unknown_mod", "unsupported platform: " ++ modId))
   string wanted = c.query("format") ?? ""
+  if wanted == "" (
+    wanted = text(mod.usualFormat)
+  )
   for entry in asArray(mod.formats) (
     string format = text(entry)
     if wanted == "" or wanted == format (
@@ -240,7 +243,7 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
         sendFile(c, "userstyle.css", "text/css; charset=utf-8", styleBody(look))
         return result.ok({})
       )
-      object? file = jsonFile(look, infoOf(found), format)
+      object? file = jsonFile(look, infoOf(found), format, mod)
       if file != null (
         if format == "theme" and onOldAddress(c) (
           file = withAccentStops(file)

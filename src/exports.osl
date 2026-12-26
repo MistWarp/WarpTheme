@@ -20,8 +20,8 @@ def mistwarpAccent(object look) object (
   return {colors: gradient.stops, direction: gradient.direction, primaryColor: primary}
 )
 
-// MistWarp builds from before the move only take an accent with colour stops.
-// They ask the old address.
+// Bilup, and MistWarp builds from before the move, only take an accent with
+// colour stops: any other turns red. Those builds ask the old address.
 def withAccentStops(object file) object (
   object accent = asObject(asObject(asArray(file.themes)[1]).accent)
   if !accent.contains("colors") (
@@ -107,6 +107,26 @@ def addonsFile(object look) object (
     core: {lightTheme: text(look.base) == "light", version: "v1.0.0-scratch-theme"},
     addons: {"editor-theme3": blockAddon(look)}
   }
+)
+
+// AmpMod has an addon of its own for the colours of its interface. Its light
+// base has dark words in the menu bar, and its classic one has light words.
+def ampmodAddonsFile(object look) object (
+  object ui = palette(look)
+  string base = "light-classic"
+  if ui.dark == true (
+    base = "dark"
+  ) else if luminance(text(ui.menuBarText)) < 0.5 (
+    base = "light"
+  )
+  object file = addonsFile(look)
+  object addons = asObject(file.addons)
+  addons["amp-customizable-colours"] = {
+    enabled: true,
+    settings: {base: base, accent: ui.accent, menubar: ui.menuBar, ui: ui.page, workspace: ui.workspace}
+  }
+  file.addons = addons
+  return file
 )
 
 def scratchAddonsFile(object look) object (
@@ -311,9 +331,14 @@ def userStyle(object look, ThemeInfo info, object mod) string (
 )
 
 // The JSON file a mod takes, or null when it takes none in that format.
-def jsonFile(object look, ThemeInfo info, string format) object? (
-  if format == "theme" return themeFile(look, info)
+def jsonFile(object look, ThemeInfo info, string format, object mod) object? (
+  if format == "theme" (
+    object file = themeFile(look, info)
+    if mod.accentStops == true return withAccentStops(file)
+    return file
+  )
   if format == "accent" return accentFile(look, info)
+  if format == "addons" and mod.coloursAddon == true return ampmodAddonsFile(look)
   if format == "addons" return addonsFile(look)
   if format == "scratch-addons" return scratchAddonsFile(look)
   return null

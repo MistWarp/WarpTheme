@@ -4,6 +4,7 @@
    "name": "Theme file",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
@@ -11,19 +12,24 @@
     "blocks",
     "wallpaper",
     "fonts",
-    "layout"
+    "layout",
+    "menuBarText",
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   },
   "accent": {
    "name": "Accent file",
    "carries": [
     "accent",
-    "gradient"
+    "gradient",
+    "whiteMenuBarText"
    ]
   },
   "addons": {
-   "name": "Block colours file",
+   "name": "Addons settings",
    "carries": [
+    "blockStyle",
     "blocks"
    ]
   },
@@ -31,29 +37,40 @@
    "name": "Scratch Addons settings",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
-    "blocks"
+    "blockStyle",
+    "blocks",
+    "darkMenuBarText"
    ]
   },
   "style": {
    "name": "Style",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
-    "wallpaper"
+    "wallpaper",
+    "menuBarText",
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   },
   "desktop-style": {
    "name": "Style file",
    "carries": [
     "base",
+    "midnight",
     "interface",
     "accent",
     "gradient",
-    "wallpaper"
+    "wallpaper",
+    "menuBarText",
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   }
  },
@@ -80,8 +97,8 @@
     "turbowarp.org"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -91,9 +108,10 @@
    "editor": "https://desktop.turbowarp.org",
    "sites": [],
    "formats": [
-    "desktop-style",
-    "addons"
-   ]
+    "addons",
+    "desktop-style"
+   ],
+   "usualFormat": "desktop-style"
   },
   {
    "id": "scratch",
@@ -116,8 +134,8 @@
     "studio.penguinmod.com"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ],
    "fixedColours": true
   },
@@ -132,20 +150,47 @@
    "formats": [
     "accent",
     "style"
-   ]
+   ],
+   "carries": {
+    "accent": [
+     "base",
+     "accent",
+     "gradient",
+     "whiteMenuBarText"
+    ]
+   }
   },
   {
    "id": "bilup",
    "name": "Bilup",
    "home": "https://www.bilup.org",
-   "editor": "https://editor.bilup.org/editor",
+   "editor": "https://com.bilup.org/editor.html",
    "sites": [
+    "com.bilup.org",
     "editor.bilup.org"
    ],
    "formats": [
-    "style",
-    "addons"
-   ]
+    "theme",
+    "addons",
+    "style"
+   ],
+   "carries": {
+    "theme": [
+     "base",
+     "midnight",
+     "accent",
+     "gradient",
+     "blockStyle",
+     "wallpaper",
+     "fonts",
+     "layout",
+     "menuBarText",
+     "darkMenuBarText",
+     "whiteMenuBarText"
+    ]
+   },
+   "addonsMenu": "Edit",
+   "accentStops": true
   },
   {
    "id": "astraeditor",
@@ -156,8 +201,8 @@
     "editors.astras.top"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -170,8 +215,8 @@
     "omniblocks.github.io"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -183,8 +228,8 @@
     "02engine.org"
    ],
    "formats": [
-    "style",
-    "addons"
+    "addons",
+    "style"
    ]
   },
   {
@@ -196,9 +241,20 @@
     "ampmod.codeberg.page"
    ],
    "formats": [
-    "style",
-    "addons"
-   ]
+    "addons",
+    "style"
+   ],
+   "carries": {
+    "addons": [
+     "base",
+     "accent",
+     "blockStyle",
+     "blocks",
+     "whiteMenuBarText"
+    ]
+   },
+   "addonsMenu": "Settings",
+   "coloursAddon": true
   }
  ]
 }
