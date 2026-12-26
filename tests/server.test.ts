@@ -477,6 +477,17 @@ test("a theme's picture is drawn once, changes with the theme and goes with it",
   expect((await fetch(base + second)).status).toBe(404);
 });
 
+test("a picture that can't be kept fails without the failure being cached", async () => {
+  const data = oldData("full");
+  writeFileSync(join(data, "pictures"), "not a folder");
+  const { base: at, server } = await start(data);
+  const page = await (await fetch(`${at}/theme/t1`)).text();
+  const picture = await fetch(at + /og:image" content="https:\/\/theme\.example([^"]+)/.exec(page)![1]);
+  expect(picture.status).toBe(500);
+  expect(picture.headers.get("cache-control") ?? "").not.toContain("max-age");
+  server.kill();
+});
+
 test("themes from before pictures get theirs when the server starts", async () => {
   const data = oldData("pictures");
   const { base: at, server } = await start(data);

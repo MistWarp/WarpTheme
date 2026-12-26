@@ -8,13 +8,15 @@
 // Pictures are kept in DATA_DIR/pictures, each named after what it shows. A
 // changed theme gets a new name, and so do all of them after a new capture.
 
+// Goes up when the drawing here, or palette(), comes to other colours.
+const<int> DRAWING = 1
 const<int> PICTURE_WIDTH = 1200
 const<int> PICTURE_HEIGHT = 630
 
 string pictureDir = fs.joinPath(dataDir, "pictures")
 byte[] picturePlan = fs.readFileBytes(fs.joinPath(sharedDir, "picture.png")).unwrap()
 object pictureData = sharedFile("picture.json")
-string pictureVersion = crypto.sha256(json.stringify(pictureData)) ++ crypto.sha256(picturePlan)
+string pictureVersion = crypto.sha256(DRAWING.toStr() ++ json.stringify([pictureData, editorData])) ++ crypto.sha256(picturePlan)
 *sync.Lock pictureLock = sync.newLock()
 
 def prepareMixes() number[][] (
@@ -273,7 +275,9 @@ def handlePicture(*serve.Context c, Viewer _viewer) result<object, Failure> (
     c.redirect(302, pictureAddress(found))
     return result.ok({})
   )
+  // Read first, so a failure isn't kept for a year.
+  byte[] picture = fs.readFileBytes(keepPicture(found)).unwrap()
   c.setHeader("Cache-Control", "public, max-age=31536000, immutable")
-  c.send(200, "image/png", fs.readFileBytes(keepPicture(found)).unwrap())
+  c.send(200, "image/png", picture)
   return result.ok({})
 )
