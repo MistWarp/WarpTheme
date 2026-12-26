@@ -186,13 +186,19 @@ def firstToday(string themeId, string address) boolean (
   return true
 )
 
+def onOldAddress(*serve.Context c) boolean (
+  return oldHosts.contains(c.host().toLower())
+)
+
 def countDownload(*serve.Context c, string themeId, Viewer viewer) (
+  // MistWarp builds that ask the old address fetch the file just to show a theme.
+  if viewer.id == "" and onOldAddress(c) return
   if viewer.id == "" and !firstToday(themeId, c.header("CF-Connecting-IP") ?? c.ip()) return
   void writing(def() -> (
     if viewer.id == "" (
       change("UPDATE themes SET anonymous_downloads = anonymous_downloads + 1 WHERE id = ?", [themeId])
     ) else (
-      change("INSERT OR IGNORE INTO downloads (theme_id, user_id) VALUES (?, ?)", [themeId, viewer.id])
+      change("INSERT OR IGNORE INTO downloads (theme_id, user_id) SELECT id, ? FROM themes WHERE id = ?", [viewer.id, themeId])
     )
     return result.ok(true)
   )).unwrap()
@@ -236,7 +242,7 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
       )
       object? file = jsonFile(look, infoOf(found), format)
       if file != null (
-        if format == "theme" and oldHosts.contains(c.host().toLower()) (
+        if format == "theme" and onOldAddress(c) (
           file = withAccentStops(file)
         )
         countDownload(c, text(found.id), viewer)
@@ -263,7 +269,7 @@ def handleStyle(*serve.Context c, Viewer viewer) result<object, Failure> (
 
 def handleDetect(*serve.Context c, Viewer _viewer) result<object, Failure> (
   object read = readTheme(c.bodyJSON())!
-  return result.ok({platform: read.mod, look: read.look, name: read.name, description: read.description})
+  return result.ok({platform: read.mod, look: read.look, name: read.name, description: read.description, lostWallpaper: read.lostWallpaper == true})
 )
 
 // ---------- publishing ----------
@@ -292,8 +298,7 @@ def readUpload(object item) result<object, Failure> (
     if json.stringify(file).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
     object read = readTheme(file)!
     words.look = read.look
-    object source = if typeof(file.themes) == "array" then asObject(asArray(file.themes)[1]) else file
-    words.lostWallpaper = lostWallpaper(source, asObject(read.look))
+    words.lostWallpaper = read.lostWallpaper
     words.madeFor = mod
   )
   if json.stringify(words.look).len > MAX_THEME_BYTES return result.err(fail(400, "too_big", "theme '" ++ text(words.name) ++ "' exceeds 10KB limit"))
@@ -391,7 +396,7 @@ def handleRate(*serve.Context c, Viewer viewer) result<object, Failure> (
     mine = text(asObject(row("SELECT rating FROM ratings WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id])).rating)
     change("DELETE FROM ratings WHERE theme_id = ? AND user_id = ?", [found.id, viewer.id])
     if mine != rating (
-      change("INSERT INTO ratings (theme_id, user_id, rating) VALUES (?, ?, ?)", [found.id, viewer.id, rating])
+      change("INSERT INTO ratings (theme_id, user_id, rating) SELECT id, ?, ? FROM themes WHERE id = ?", [viewer.id, rating, found.id])
     )
     return result.ok(true)
   )).unwrap()

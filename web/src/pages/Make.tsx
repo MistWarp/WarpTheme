@@ -151,9 +151,10 @@ export function Make({ from, edit }: { from: string; edit: string }) {
       const data = await given.text().then(JSON.parse).catch(() => {
         throw new Error("That file isn't a theme. Export one from your editor first.");
       });
-      const read = await call<{ look: Look; name: string; description: string }>("POST", "/theme/detect-platform", data);
+      const read = await call<{ look: Look; name: string; description: string; lostWallpaper: boolean }>("POST", "/theme/detect-platform", data);
       replace(read.look);
       setDraft((now) => ({ look: read.look, name: now.name || read.name, description: now.description || read.description }));
+      if (read.lostWallpaper) throw new Error("The wallpaper in that file was left out. Only a picture with a web address can be shared.");
     });
 
   const publish = () =>

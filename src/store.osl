@@ -104,7 +104,7 @@ def writing(Work work) result<any, Failure> (
   writeLock.lock()
   defer writeLock.unlock()
   void writer.begin().unwrap()
-  auto outcome = work() catch (
+  auto outcome = try(work()) catch (
     void writer.rollback()
     throw _
   )

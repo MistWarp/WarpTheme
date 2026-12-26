@@ -50,7 +50,7 @@ def personPage(*serve.Context c) (
 
 // Someone opening a page on an old address goes to the same page here.
 def fromOldAddress(*serve.Context c) (
-  if c.method() == "GET" and oldHosts.contains(c.host().toLower()) and !c.path().startsWith("/api/") and !c.path().startsWith("/styles/") (
+  if c.method() == "GET" and onOldAddress(c) and !c.path().startsWith("/api/") and !c.path().startsWith("/styles/") (
     string[] query = []
     string[string] given = c.queryAll()
     for name in given.getKeys() (

@@ -87,7 +87,9 @@ def handleSignOut(*serve.Context c, Viewer _viewer) result<object, Failure> (
       return result.ok(true)
     )).unwrap()
   )
-  c.clearCookie(SESSION_COOKIE)
+  if ownPage(c) (
+    c.clearCookie(SESSION_COOKIE)
+  )
   return result.ok({})
 )
 

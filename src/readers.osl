@@ -103,7 +103,7 @@ def lostWallpaper(object given, object look) boolean (
   return text(asObject(given.wallpaper).url).trim() != "" and text(asObject(look.wallpaper).url) == ""
 )
 
-// Reads one theme file: { look, mod, name, description }.
+// Reads one theme file: { look, mod, name, description, lostWallpaper }.
 def readTheme(object data) result<object, Failure> (
   if typeof(data.look) == "object" (
     return result.ok({look: cleanLook(asObject(data.look)), mod: "", name: text(data.name), description: text(data.description)})
@@ -122,7 +122,8 @@ def readTheme(object data) result<object, Failure> (
     )
     look = mistwarpLook(theme)
   )
-  return result.ok({look: cleanLook(look), mod: mod, name: text(theme.name), description: text(theme.description)})
+  object cleaned = cleanLook(look)
+  return result.ok({look: cleaned, mod: mod, name: text(theme.name), description: text(theme.description), lostWallpaper: lostWallpaper(theme, cleaned)})
 )
 
 // The look of a theme the first version saved.

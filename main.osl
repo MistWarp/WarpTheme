@@ -36,7 +36,7 @@ type Handler = def(*serve.Context, Viewer) result<object, Failure>
 
 // Runs a handler and answers with { ok: true, ... } or { ok: false, error }.
 // One that already wrote a file is left as it is.
-def answer(*serve.Context c, Viewer viewer, Handler fn) (
+def runHandler(*serve.Context c, Viewer viewer, Handler fn) (
   auto outcome = fn(c, viewer)
   if c.isWritten() return
   if outcome.isErr() (
@@ -47,6 +47,15 @@ def answer(*serve.Context c, Viewer viewer, Handler fn) (
   object body = outcome.unwrap()
   body.ok = true
   c.json(200, body)
+)
+
+def answer(*serve.Context c, Viewer viewer, Handler fn) (
+  void try(runHandler(c, viewer, fn)) catch (
+    log c.method() ++ " " ++ c.path() ++ " failed: " ++ _.message
+    if !c.isWritten() (
+      c.json(500, {ok: false, error: "something went wrong here; try again", code: "failed"})
+    )
+  )
 )
 
 def open(Handler fn) def(*serve.Context) (
@@ -85,7 +94,7 @@ def adminOnly(Handler fn) def(*serve.Context) (
 app.use(serve.secureHeaders())
 // Any site can use the API. CORS allows no credentials, so another site can
 // act for someone only with a token they gave it.
-app.use(serve.corsOpen())
+app.use(serve.cors("*", "GET, POST, PUT, DELETE, OPTIONS", "Content-Type, Authorization"))
 app.use(serve.maxBodySize(262144))
 app.use(fromOldAddress)
 app.views(publicDir)

@@ -207,6 +207,8 @@ test("wallpapers move to https, and one that can't be shared is said", async () 
   expect((await read(uuids[0])).look.wallpaper.url).toBe("https://x.example/a.png");
   expect((await read(uuids[1])).look.wallpaper.url).toBe("");
   expect(warnings.length).toBe(1);
+  expect((await api("POST", "/theme/detect-platform", "", wall("data:image/png;base64,AAAA").themeJson)).lostWallpaper).toBe(true);
+  expect((await api("POST", "/theme/detect-platform", "", wall("https://x.example/a.png").themeJson)).lostWallpaper).toBe(false);
 });
 
 test("the old address gives plain accents with colour stops", async () => {
@@ -242,6 +244,38 @@ test("likes count once each and can be taken back", async () => {
   expect((await api("GET", "/user/likes", "ann")).themes.map((theme: any) => theme.uuid)).toContain(uuids[0]);
   await Promise.all(Array.from({ length: 21 }, () => rate("bob", "like")));
   expect((await read(uuids[0])).likes).toBe(2);
+});
+
+test("a write that fails leaves the next one working", async () => {
+  people.race = { id: "id-race", username: "race" };
+  const signIn = async () => (tokens.race = (await api("POST", "/auth?key=scratch-theme&v=scratch-theme:race")).token);
+  // An account deleted while it publishes: the theme has nobody to belong to.
+  let failed = 0;
+  for (let round = 0; round < 40; round++) {
+    expect(await signIn()).toBeString();
+    const results = await Promise.all([...Array(4)].map(() => publish("race", [{ name: "Brief", look: full }])).concat(api("DELETE", "/settings/user-data", "race") as any));
+    failed += results.filter((result) => result.status === 500).length;
+  }
+  expect(failed).toBeGreaterThan(0);
+  await signIn();
+  const { uuids } = await publish("race", [{ name: "Still here", look: full }]);
+  const rate = () => api("POST", "/rate", "race", new URLSearchParams({ uuid: uuids[0], rating: "like" }));
+  expect((await rate()).likes).toBe(1);
+  await api("DELETE", "/settings/user-data", "race");
+});
+
+test("sites may send a token, and looking at a theme from the old address isn't a download", async () => {
+  const allowed = await fetch(`${base}/api/rate`, { method: "OPTIONS", headers: { Origin: "https://mistwarp.org", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization" } });
+  expect(allowed.headers.get("access-control-allow-headers")?.toLowerCase()).toContain("authorization");
+  expect(allowed.headers.get("access-control-allow-credentials")).toBeNull();
+  const { uuids } = await publish("ann", [{ name: "Looked at", look: full }]);
+  const get = (headers: Record<string, string>) => fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=mistwarp`, { headers }).then((response) => response.text());
+  await get({ Host: "old.example" });
+  expect((await read(uuids[0])).downloads).toBe(0);
+  await get({ Host: "old.example", Authorization: `Bearer ${tokens.bob}` });
+  expect((await read(uuids[0])).downloads).toBe(1);
+  await get({});
+  expect((await read(uuids[0])).downloads).toBe(2);
 });
 
 test("themes are found by words, colour, interface and in pages", async () => {

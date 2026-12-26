@@ -39,7 +39,8 @@ SERVER=$PWD/warp-theme bun test tests
 
 Previews are the real MistWarp editor, saved as still HTML and CSS in
 `web/src/editor`. When the editor's look changes, take it again with
-`tools/capture-editor.mjs`.
+`tools/capture-editor.mjs`. MistWarp keeps a copy in
+`src/components/theme-still`.
 
 ## API
 
