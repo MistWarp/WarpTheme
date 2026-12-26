@@ -17,7 +17,7 @@ export function Person({ name }: { name: string }) {
         <div>
           <h1>{person}</h1>
           <p class="dim">
-            {themes ? count(themes.length, "theme") : "Loading"} · <a href={`https://rotur.dev/${encodeURIComponent(person)}`} target="_blank" rel="noreferrer">Rotur profile</a>
+            {themes ? count(themes.length, "theme") : "Loading"} · <a href={`https://rotur.dev/@${encodeURIComponent(person)}`} target="_blank" rel="noreferrer">Rotur profile</a>
           </p>
         </div>
       </div>
