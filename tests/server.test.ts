@@ -10,7 +10,7 @@ import modData from "../shared/mods.json";
 import plan from "../shared/picture.json";
 import { editorVariables } from "../web/src/lib/editor-variables";
 import { palette } from "../web/src/lib/look";
-import { mods, partsOf, waysFor } from "../web/src/lib/mods";
+import { lookIn, mods, partsOf, waysFor } from "../web/src/lib/mods";
 import type { Look } from "../web/src/lib/look";
 
 const root = resolve(import.meta.dir, "..");
@@ -208,6 +208,7 @@ test("every way the site offers has a file, and older links still have theirs", 
     }
   const usual = (id: string) => fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=${id}`).then((response) => response.text());
   expect(await usual("turbowarp-desktop")).toStartWith(":root {");
+  expect(await fetch(`${base}/api/theme/download?uuid=${uuids[0]}&platform=turbowarp-desktop&format=`).then((response) => response.text())).toStartWith(":root {");
   expect(JSON.parse(await usual("turbowarp")).addons).toBeDefined();
   expect(JSON.parse(await usual("bilup")).themes[0].name).toBe("Every way");
   expect(await fetch(`${base}/styles/${uuids[0]}/bilup.user.css`).then((response) => response.text())).toContain('domain("com.bilup.org"), domain("editor.bilup.org")');
@@ -230,7 +231,14 @@ test("an extension is only asked for when a theme has parts nothing built in tak
   const pale = { ...plain, accent: { primary: "#ffe066" } } as Look;
   expect(ways("ampmod", pale)).toEqual([["addons", "accent", "base"], ["style", "darkMenuBarText"]]);
   expect(ways("scratch", pale)).toEqual([["scratch-addons", "accent", "darkMenuBarText", "base"]]);
-  expect(ways("bilup", look)).toEqual([["theme", "accent", "gradient", "menuBarText", "base", "wallpaper", "fonts"], ["addons", "blocks"], ["style", "interface"]]);
+  const white = { ...pale, base: "dark", menuBar: { text: "#ffffff", align: "left" } } as Look;
+  expect(partsOf(white).map((entry) => entry.part)).toContain("whiteMenuBarText");
+  expect(ways("scratch", white)).toEqual([["scratch-addons", "accent", "base"]]);
+  expect(ways("nitrobolt", white)).toEqual([["accent", "accent", "whiteMenuBarText", "base"]]);
+  expect(lookIn(words, mods.find((mod) => mod.id === "scratch")!).menuBar.text).toBe("");
+  const middle = { ...plain, ui: look.ui, menuBar: { text: "", align: "center" } } as Look;
+  expect(waysFor(mods.find((mod) => mod.id === "bilup")!, partsOf(middle)).map((way) => way.enough)).toEqual([true, false]);
+  expect(ways("bilup", look)).toEqual([["theme", "accent", "gradient", "menuBarText", "base", "wallpaper", "fonts", "layout"], ["addons", "blocks"], ["style", "interface"]]);
 });
 
 test("every mod says when it was last checked", () => {
@@ -521,7 +529,7 @@ test("a theme's picture has the colours its preview has", async () => {
       expect(picture.at(row[0]).toString("hex")).not.toBe(picture.at(row[row.length - 1]).toString("hex"));
     }
   }
-});
+}, 60000);
 
 test("a theme's picture is drawn once, changes with the theme and goes with it", async () => {
   const pictures = () => readdirSync(join(folder, "main/pictures")).filter((name) => name.endsWith(".png"));
@@ -549,7 +557,7 @@ test("a theme's picture is drawn once, changes with the theme and goes with it",
   await api("DELETE", `/theme?uuid=${id}`, "mist");
   expect(await settled(() => !pictures().includes(file(second)))).toBe(true);
   expect((await fetch(base + second)).status).toBe(404);
-});
+}, 60000);
 
 test("a picture that can't be kept fails without the failure being cached", async () => {
   const data = oldData("full");

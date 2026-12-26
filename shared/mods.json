@@ -14,14 +14,16 @@
     "fonts",
     "layout",
     "menuBarText",
-    "darkMenuBarText"
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   },
   "accent": {
    "name": "Accent file",
    "carries": [
     "accent",
-    "gradient"
+    "gradient",
+    "whiteMenuBarText"
    ]
   },
   "addons": {
@@ -53,7 +55,8 @@
     "gradient",
     "wallpaper",
     "menuBarText",
-    "darkMenuBarText"
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   },
   "desktop-style": {
@@ -66,7 +69,8 @@
     "gradient",
     "wallpaper",
     "menuBarText",
-    "darkMenuBarText"
+    "darkMenuBarText",
+    "whiteMenuBarText"
    ]
   }
  },
@@ -151,7 +155,8 @@
     "accent": [
      "base",
      "accent",
-     "gradient"
+     "gradient",
+     "whiteMenuBarText"
     ]
    }
   },
@@ -180,7 +185,8 @@
      "fonts",
      "layout",
      "menuBarText",
-     "darkMenuBarText"
+     "darkMenuBarText",
+     "whiteMenuBarText"
     ]
    },
    "addonsMenu": "Edit",
@@ -243,7 +249,8 @@
      "base",
      "accent",
      "blockStyle",
-     "blocks"
+     "blocks",
+     "whiteMenuBarText"
     ]
    },
    "addonsMenu": "Settings",

@@ -230,7 +230,10 @@ def handleDownload(*serve.Context c, Viewer viewer) result<object, Failure> (
   )
   object? mod = findMod(modId)
   if mod == null return result.err(fail(400, "unknown_mod", "unsupported platform: " ++ modId))
-  string wanted = c.query("format") ?? text(mod.usualFormat)
+  string wanted = c.query("format") ?? ""
+  if wanted == "" (
+    wanted = text(mod.usualFormat)
+  )
   for entry in asArray(mod.formats) (
     string format = text(entry)
     if wanted == "" or wanted == format (
