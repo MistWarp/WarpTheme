@@ -1,9 +1,7 @@
-{{ define "empty-state" }}
 <div class="empty-state">
-    <i data-lucide="{{or .icon "inbox"}}"></i>
-    <p>{{or .message "No data available"}}</p>
-    {{if .cta}}
-    <a href="{{.ctaUrl}}" class="btn primary">{{or .ctaText "Get Started"}}</a>
-    {{end}}
+    <i data-lucide="{{Icon}}"></i>
+    <p>{{Message}}</p>
+    {{#if CtaUrl}}
+    <a href="{{CtaUrl}}" class="btn primary">{{CtaText}}</a>
+    {{/if}}
 </div>
-{{ end }}

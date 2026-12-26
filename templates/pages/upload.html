@@ -238,7 +238,7 @@
     </style>
 </head>
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
     
     <main class="main-content">
         <div class="page-header">
@@ -250,14 +250,14 @@
             <div class="supported-mods-section">
                 <p class="supported-mods-title">Supported Mods:</p>
                 <div class="mods-pills">
-                    {{range $key, $mod := .Mods}}
-                    <div class="mod-pill" title="{{$mod.name}}">
-                        {{if $mod.icon}}
-                        <img src="{{$mod.icon}}" alt="{{$mod.name}}" class="mod-pill-icon" onerror="this.style.display='none'">
-                        {{end}}
-                        <span>{{$mod.name}}</span>
+                    {{#each Mods}}
+                    <div class="mod-pill" title="{{Name}}">
+                        {{#if Icon}}
+                        <img src="{{Icon}}" alt="{{Name}}" class="mod-pill-icon" onerror="this.style.display='none'">
+                        {{/if}}
+                        <span>{{Name}}</span>
                     </div>
-                    {{end}}
+                    {{/each}}
                 </div>
             </div>
             
@@ -286,7 +286,7 @@
         </div>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script src="/static/js/upload.js"></script>

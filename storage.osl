@@ -1,18 +1,20 @@
 def ensureDirectories() boolean (
-    boolean result = fs.mkdirAll(usersDir)
-    result = result and fs.mkdirAll(sessionsDir)
-    result = result and fs.mkdirAll(ratingsDir)
-    result = result and fs.mkdirAll(downloadsDir)
-    result = result and fs.mkdirAll(themesDir)
-    result = result and fs.mkdirAll(reportsDir)
-    return result
+    boolean res = fs.mkdir(usersDir, {recursive: true}).isOk()
+    res = res and fs.mkdir(sessionsDir, {recursive: true}).isOk()
+    res = res and fs.mkdir(ratingsDir, {recursive: true}).isOk()
+    res = res and fs.mkdir(downloadsDir, {recursive: true}).isOk()
+    res = res and fs.mkdir(themesDir, {recursive: true}).isOk()
+    res = res and fs.mkdir(reportsDir, {recursive: true}).isOk()
+    return res
 )
 
 def readFile(string path) object (
     if !fs.exists(path) (
         return {ok: false, error: "file not found"}
     )
-    string content = fs.readFile(path)
+    string content = fs.readFile(path) catch (
+        return {ok: false, error: "file not readable"}
+    )
     auto parsed = json.parse(content, {type: "object"})
     if parsed.isErr() (
         return {ok: false, error: "invalid json"}
@@ -22,11 +24,11 @@ def readFile(string path) object (
 
 def writeFile(string path, object data) boolean (
     // ponytail: flat files suit current traffic; use transactional storage when concurrent writes become measurable.
-    return fs.writeFile(path, json.stringify(data))
+    return fs.writeFile(path, json.stringify(data)).isOk()
 )
 
 def generateUUID() string (
-    string ts = raw("fmt.Sprintf(\"%d\", time.Now().UnixNano())")
+    string ts = date.now().unixMicros().toStr() ++ "000"
     string randStr = randomString(8)
     return "theme-" ++ ts ++ "-" ++ randStr
 )
@@ -40,11 +42,11 @@ def isSafePathPart(string value) boolean (
 )
 
 def loadThemeIndex() object (
-    auto result = readFile(indexFile)
-    if !result.ok (
+    auto res = readFile(indexFile)
+    if !res.ok (
         return {themes: {}}
     )
-    return result.data.assert(object)
+    return res.data.assert(object)
 )
 
 def saveThemeIndex(object index) boolean (
@@ -89,11 +91,11 @@ def rebuildIndexWithAccents() boolean (
 )
 
 def loadMods() object (
-    auto result = readFile(modsFile)
-    if !result.ok (
+    auto res = readFile(modsFile)
+    if !res.ok (
         return {mods: {}}
     )
-    return result.data.assert(object)
+    return res.data.assert(object)
 )
 
 def isSupportedMod(string platformId) boolean (
@@ -107,11 +109,11 @@ def loadThemeFile(string uuid) object (
         return {ok: false, error: "invalid theme id"}
     )
     string path = themesDir ++ uuid ++ ".json"
-    auto result = readFile(path)
-    if !result.ok (
-        return {ok: false, error: result.error}
+    auto res = readFile(path)
+    if !res.ok (
+        return {ok: false, error: res.error}
     )
-    return {ok: true, data: result.data}
+    return {ok: true, data: res.data}
 )
 
 def saveThemeFile(string uuid, object themeData) boolean (
@@ -127,7 +129,7 @@ def deleteThemeFile(string uuid) boolean (
         return false
     )
     string path = themesDir ++ uuid ++ ".json"
-    return fs.remove(path)
+    return fs.remove(path).isOk()
 )
 
 def extractColorsFromAccent(any accent) object (
@@ -214,11 +216,11 @@ def getUser(string identifier, string authType) object (
         return {ok: false, error: "invalid user id"}
     )
     string path = usersDir ++ identifier ++ ".json"
-    auto result = readFile(path)
-    if !result.ok (
+    auto res = readFile(path)
+    if !res.ok (
         return {ok: false, error: "user not found"}
     )
-    object user = result.data.assert(object)
+    object user = res.data.assert(object)
     string userAuthType = user.authType.toStr()
     if userAuthType == authType (
         return {ok: true, user: user}
@@ -318,14 +320,14 @@ def deleteUser(string identifier, string authType) boolean (
     )
 
     string path = usersDir ++ identifier ++ ".json"
-    return fs.remove(path)
+    return fs.remove(path).isOk()
 )
 
 def getRatings(string uuid) object (
     string path = ratingsDir ++ uuid ++ ".json"
-    auto result = readFile(path)
-    if result.ok (
-        return result.data.assert(object)
+    auto res = readFile(path)
+    if res.ok (
+        return res.data.assert(object)
     )
     return {likes: 0, dislikes: 0, userRatings: {}}
 )
@@ -379,7 +381,7 @@ def createUserTheme(object themeData, string userId, string authType) object (
     object index = loadThemeIndex()
 
     string uuid = generateUUID()
-    string createdAt = time.Now().Format("2006-01-02T15:04:05.999Z")
+    string createdAt = isoNow()
 
     string platformId = themeData.platform.toStr()
     if platformId == "" (
@@ -441,11 +443,11 @@ def createUserTheme(object themeData, string userId, string authType) object (
 )
 
 def getTheme(string uuid) object (
-    auto result = loadThemeFile(uuid)
-    if !result.ok (
-        return {ok: false, error: result.error}
+    auto res = loadThemeFile(uuid)
+    if !res.ok (
+        return {ok: false, error: res.error}
     )
-    return {ok: true, theme: result.data}
+    return {ok: true, theme: res.data}
 )
 
 def getThemeBySlug(string username, string themeName) object (
@@ -634,8 +636,8 @@ def deleteTheme(string uuid, string userId, boolean force) object (
         removeUserTheme(author, uuid)
     )
 
-    fs.remove(ratingsDir ++ uuid ++ ".json")
-    fs.remove(downloadsDir ++ uuid ++ ".json")
+    void fs.remove(ratingsDir ++ uuid ++ ".json")
+    void fs.remove(downloadsDir ++ uuid ++ ".json")
 
     if themeAuthorCache.contains(uuid) (
         themeAuthorCache.delete(uuid)
@@ -674,12 +676,12 @@ def getUserThemes(string identifier, string authType) object (
 
 def hasDownloaded(string uuid, string userId) boolean (
     string path = downloadsDir ++ uuid ++ ".json"
-    auto result = readFile(path)
-    if !result.ok (
+    auto res = readFile(path)
+    if !res.ok (
         return false
     )
 
-    object downloadData = result.data.assert(object)
+    object downloadData = res.data.assert(object)
     array userIds = downloadData.downloads.assert(array)
     return userIds.contains(userId)
 )
@@ -688,9 +690,9 @@ def recordDownload(string uuid, string userId) boolean (
     string path = downloadsDir ++ uuid ++ ".json"
     object downloadData = {downloads: []}
 
-    auto result = readFile(path)
-    if result.ok (
-        downloadData = result.data
+    auto res = readFile(path)
+    if res.ok (
+        downloadData = res.data
     )
 
     array userIds = downloadData.downloads
@@ -745,7 +747,7 @@ def getUserLikedThemes(string userId, string authType) object (
     object indexThemes = index.themes
     array themes = []
 
-    array ratingFiles = fs.readDir(ratingsDir).toArray()
+    array ratingFiles = fs.readDir(ratingsDir).unwrapOr([])
     for i ratingFiles.len (
         string filename = ratingFiles[i].toStr()
         if filename.endsWith(".json") (

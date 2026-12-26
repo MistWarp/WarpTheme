@@ -378,7 +378,7 @@
 </head>
 
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
 
     <main>
         <section class="hero">
@@ -474,7 +474,7 @@
         <section class="auth-cta">
             <h2>Start Creating Today</h2>
             <div class="auth-buttons">
-                {{if .Authenticated}}
+                {{#if Authenticated}}
                     <a href="/upload" class="auth-btn rotur">
                         <i data-lucide="upload"></i>
                         Upload Your Theme
@@ -484,7 +484,7 @@
                         <i data-lucide="user"></i>
                         Sign In with Rotur/Scratch
                     </a>
-                {{end}}
+                {{/if}}
                 <a href="/themes" class="auth-btn scratch" style="background: var(--card-bg); color: var(--text-color);">
                     <i data-lucide="search"></i>
                     Browse All Themes
@@ -493,7 +493,7 @@
         </section>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script>

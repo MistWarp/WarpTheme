@@ -1,21 +1,21 @@
 def homePage(*serve.Context c) (
-    c.html(200, "home.html", {
+    renderPage(c, "home", {
         ActivePage: "home",
-        Authenticated: c.getBool("authenticated"),
+        Authenticated: c.get("authenticated") == true,
         User: c.get("user"),
-        UserId: c.getString("userId")
+        UserId: (c.get("userId") ?? "").toStr()
     })
 )
 
 def themesPage(*serve.Context c) (
-    string sortBy = c.queryDefault("sort", "newest")
-    string platformFilter = c.query("platform").toLower()
-    auto result = listThemes(sortBy)
+    string sortBy = c.query("sort") ?? "newest"
+    string platformFilter = (c.query("platform") ?? "").toLower()
+    auto res = listThemes(sortBy)
     array themes = []
     object users = {}
 
-    if result.ok (
-        themes = result.themes.assert(array)
+    if res.ok (
+        themes = res.themes.assert(array)
         array authorIds = []
         for i themes.len (
             string author = themes[i].author.toStr()
@@ -37,38 +37,43 @@ def themesPage(*serve.Context c) (
         themes = filtered
     )
 
-    c.html(200, "index.html", {
+    object mods = loadMods().mods
+    string grid = ""
+    if themes.len > 0 (
+        grid = themeCards(themes, mods, users, {showAuthor: true})
+    )
+    renderPage(c, "index", {
         ActivePage: "themes",
-        Themes: themes,
-        Users: users,
-        Mods: loadMods().mods,
-        Authenticated: c.getBool("authenticated"),
+        Themes: grid,
+        Mods: modList(mods, platformFilter),
+        Authenticated: c.get("authenticated") == true,
         User: c.get("user"),
-        UserId: c.getString("userId"),
-        SortBy: sortBy,
-        PlatformFilter: platformFilter
+        UserId: (c.get("userId") ?? "").toStr(),
+        SortNewest: sortBy == "newest",
+        SortLikes: sortBy == "likes",
+        SortName: sortBy == "name"
     })
 )
 
 def authPage(*serve.Context c) (
-    if c.getBool("authenticated") (
+    if c.get("authenticated") == true (
         c.redirect(302, "/")
         return
     )
-    c.html(200, "auth.html", {ActivePage: "auth"})
+    renderPage(c, "auth", {ActivePage: "auth"})
 )
 
 def aboutPage(*serve.Context c) (
-    c.html(200, "about.html", {
+    renderPage(c, "about", {
         ActivePage: "about",
-        Authenticated: c.getBool("authenticated"),
+        Authenticated: c.get("authenticated") == true,
         User: c.get("user"),
-        UserId: c.getString("userId")
+        UserId: (c.get("userId") ?? "").toStr()
     })
 )
 
 def themeDetailPage(*serve.Context c) (
-    string uuid = c.query("uuid")
+    string uuid = c.query("uuid") ?? ""
     if uuid == "" (
         c.redirect(302, "/themes")
         return
@@ -77,25 +82,25 @@ def themeDetailPage(*serve.Context c) (
 )
 
 def themeDetailPageBySlug(*serve.Context c) (
-    auto result = getThemeBySlug(c.param("username"), c.param("themename"))
-    if !result.ok (
-        c.html(404, "404.html", {})
+    auto res = getThemeBySlug(c.param("username"), c.param("themename"))
+    if !res.ok (
+        notFoundPage(c)
         return
     )
-    renderThemeDetail(c, result.uuid.toStr())
+    renderThemeDetail(c, res.uuid.toStr())
 )
 
 def renderThemeDetail(*serve.Context c, string uuid) (
     auto themeResult = getTheme(uuid)
     if !themeResult.ok (
-        c.html(404, "404.html", {})
+        notFoundPage(c)
         return
     )
 
     object theme = themeResult.theme
     object ratings = getRatings(uuid)
     string author = theme.author.toStr()
-    string userId = c.getString("userId")
+    string userId = (c.get("userId") ?? "").toStr()
     object authorUser = {}
     auto userResult = getUser(author, "rotur")
     if userResult.ok (
@@ -110,10 +115,7 @@ def renderThemeDetail(*serve.Context c, string uuid) (
 
     string platform = theme.platform.toStr().toLower()
     object mods = loadMods().mods
-    object modData = {}
-    if mods.contains(platform) (
-        modData = mods[platform]
-    )
+    object mod = asObject(mods[platform])
 
     int authorThemeCount = 0
     if authorUser.contains("themes") (
@@ -125,41 +127,80 @@ def renderThemeDetail(*serve.Context c, string uuid) (
         authorJoinDate = formatDate(authorUser.createdAt)
     )
 
-    c.html(200, "theme-detail.html", {
+    object inner = asObject(theme.theme)
+    object themeColors = asObject(inner.colors)
+    object accent = asObject(inner.accent)
+    object wallpaper = asObject(inner.wallpaper)
+    string wallpaperUrl = (wallpaper.url ?? "").toStr()
+    any createdAt = theme.createdAt ?? inner.createdAt
+    string createdDate = "Unknown"
+    if createdAt != null (
+        createdDate = formatDate(createdAt)
+    )
+    string authorName = (authorUser.username ?? "").toStr()
+
+    renderPage(c, "theme-detail", {
         ActivePage: "themes",
-        Theme: theme,
-        ThemeUUID: uuid,
-        Ratings: ratings,
-        Authenticated: c.getBool("authenticated"),
+        Authenticated: c.get("authenticated") == true,
         User: c.get("user"),
         UserId: userId,
+        EditThemeModal: partial("edit-theme", {}),
+        ThemeUUID: uuid,
+        ThemeName: (theme.name ?? "").toStr(),
+        Description: (theme.description ?? "").toStr(),
+        Gradient: themeGradient(themeColors, accent),
+        PreviewColors: previewColors(themeColors, accent),
+        CreatedDate: createdDate,
+        Settings: mistwarpSettings(inner),
+        WallpaperSet: wallpaperUrl != "",
+        WallpaperUrl: safeURL(wallpaperUrl),
+        WallpaperOpacity: (wallpaper.opacity ?? "").toStr(),
+        WallpaperDarkness: (wallpaper.darkness ?? "").toStr(),
+        WallpaperMissing: wallpaperUrl == "" and wallpaper.getKeys().len > 0,
+        Mods: modList(mods),
+        ModName: (mod.name ?? "").toStr(),
+        ModIcon: (mod.icon ?? "").toStr(),
+        ModQuery: url.escape(platform),
+        Downloads: formatNumber(getDownloadCount(uuid)),
+        Likes: formatNumber(countOf(ratings.likes)),
+        Dislikes: formatNumber(countOf(ratings.dislikes)),
+        Liked: userRating == "like",
+        Disliked: userRating == "dislike",
         IsOwner: author == userId,
-        IsAdmin: c.getBool("isAdmin"),
-        UserRating: userRating,
-        AuthorUser: authorUser,
-        AuthorAuthType: "rotur",
-        appURL: appURL,
-        ModData: modData,
-        Platform: platform,
+        AuthorName: authorName,
+        AuthorDisplayName: formatUsername(authorName, "rotur"),
+        AuthorAvatar: avatarURL(authorUser, "rotur"),
+        AuthorQuery: url.escape(author),
         AuthorThemeCount: authorThemeCount,
-        AuthorJoinDate: authorJoinDate,
-        Mods: mods,
-        Downloads: getDownloadCount(uuid)
+        AuthorJoinDate: authorJoinDate
     })
 )
 
+def mistwarpSettings(object inner) array (
+    object settings = asObject(asObject(inner.platformData).mistwarp)
+    array labels = [["gui", "GUI Mode"], ["blocks", "Blocks Style"], ["menuBarAlign", "Menu Alignment"]]
+    array list = []
+    for i labels.len (
+        string value = (settings[labels[i][1].toStr()] ?? "").toStr()
+        if value != "" (
+            list.append({Label: labels[i][2], Value: value})
+        )
+    )
+    return list
+)
+
 def uploadThemePage(*serve.Context c) (
-    c.html(200, "upload.html", {
+    renderPage(c, "upload", {
         ActivePage: "upload",
         User: c.get("user"),
         Authenticated: true,
-        UserId: c.getString("userId"),
-        Mods: loadMods().mods
+        UserId: (c.get("userId") ?? "").toStr(),
+        Mods: modList(loadMods().mods)
     })
 )
 
 def userProfilePage(*serve.Context c) (
-    string userId = c.query("userId")
+    string userId = c.query("userId") ?? ""
     if userId == "" (
         c.redirect(302, "/themes")
         return
@@ -167,65 +208,95 @@ def userProfilePage(*serve.Context c) (
 
     auto userResult = getUser(userId, "rotur")
     if !userResult.ok (
-        c.html(404, "404.html", {})
+        notFoundPage(c)
         return
     )
 
-    auto themesResult = getUserThemes(userId, "rotur")
-    c.html(200, "profile.html", {
+    boolean isOwnProfile = userId == (c.get("userId") ?? "").toStr()
+    object profileUser = userResult.user
+    string username = (profileUser.username ?? "").toStr()
+    array themes = getUserThemes(userId, "rotur").themes
+    string grid = ""
+    if themes.len > 0 (
+        grid = themeCards(themes, loadMods().mods, {}, {})
+    ) else if isOwnProfile (
+        grid = emptyState("palette", "You haven't created any themes yet.", "/upload", "Create Your First Theme")
+    ) else (
+        grid = emptyState("palette", "This user hasn't created any themes yet.")
+    )
+    renderPage(c, "profile", {
         ActivePage: "profile",
-        Themes: themesResult.themes,
-        ProfileUser: userResult.user,
-        Authenticated: c.getBool("authenticated"),
-        UserId: c.getString("userId"),
-        User: c.get("user"),
-        AuthType: "rotur",
-        IsOwnProfile: userId == c.getString("userId"),
-        Mods: loadMods().mods
+        HasThemes: themes.len > 0,
+        Themes: grid,
+        ThemeCount: themes.len,
+        Username: username,
+        DisplayName: formatUsername(username, "rotur"),
+        Avatar: avatarURL(profileUser, "rotur"),
+        JoinDate: formatDate(profileUser.createdAt),
+        Authenticated: c.get("authenticated") == true,
+        UserId: (c.get("userId") ?? "").toStr(),
+        User: c.get("user")
     })
 )
 
 def myThemesPage(*serve.Context c) (
-    string userId = c.getString("userId")
-    auto result = getUserThemes(userId, "rotur")
-    c.html(200, "my-themes.html", {
+    string userId = (c.get("userId") ?? "").toStr()
+    array themes = getUserThemes(userId, "rotur").themes
+    string grid = emptyState("palette", "You haven't created any themes yet.", "/upload", "Create Your First Theme")
+    if themes.len > 0 (
+        grid = themeCards(themes, loadMods().mods, {}, {showActions: true, showDate: true})
+    )
+    renderPage(c, "my-themes", {
         ActivePage: "my-themes",
-        Themes: result.themes,
+        Themes: grid,
         User: c.get("user"),
         Authenticated: true,
-        UserId: userId,
-        Mods: loadMods().mods
+        UserId: userId
     })
 )
 
 def likedThemesPage(*serve.Context c) (
-    string userId = c.getString("userId")
-    auto result = getUserLikedThemes(userId, "rotur")
-    c.html(200, "likes.html", {
+    string userId = (c.get("userId") ?? "").toStr()
+    array themes = getUserLikedThemes(userId, "rotur").themes
+    string grid = emptyState("heart", "You haven't liked any themes yet.", "/themes", "Browse Themes")
+    if themes.len > 0 (
+        grid = themeCards(themes, loadMods().mods, {}, {showDate: true})
+    )
+    renderPage(c, "likes", {
         ActivePage: "likes",
-        Themes: result.themes,
+        Themes: grid,
         User: c.get("user"),
         Authenticated: true,
-        UserId: userId,
-        Mods: loadMods().mods
+        UserId: userId
     })
 )
 
 def uploadSuccessPage(*serve.Context c) (
-    c.html(200, "upload-success.html", {
+    int count = c.queryInt("count", 1)
+    string plural = ""
+    string verb = "have"
+    if count > 1 (
+        plural = "s"
+    )
+    if count == 1 (
+        verb = "has"
+    )
+    renderPage(c, "upload-success", {
         ActivePage: "upload",
         User: c.get("user"),
         Authenticated: true,
-        UserId: c.getString("userId"),
-        ThemeCount: c.queryInt("count", 1)
+        UserId: (c.get("userId") ?? "").toStr(),
+        ThemeCount: count,
+        Plural: plural,
+        Verb: verb
     })
 )
 
 def settingsPage(*serve.Context c) (
-    c.html(200, "settings.html", {
+    renderPage(c, "settings", {
         ActivePage: "settings",
         User: c.get("user"),
         Authenticated: true,
-        UserId: c.getString("userId")
+        UserId: (c.get("userId") ?? "").toStr()
     })
 )

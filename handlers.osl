@@ -8,7 +8,7 @@ def handleGetMods(*serve.Context c) (
 )
 
 def handleGetCurrentUser(*serve.Context c) (
-    if !c.getBool("authenticated") (
+    if c.get("authenticated") != true (
         c.json(401, {ok: false, error: "not authenticated"})
         return
     )
@@ -16,28 +16,28 @@ def handleGetCurrentUser(*serve.Context c) (
     c.json(200, {
         ok: true,
         user: c.get("user"),
-        authType: c.getString("authType"),
-        userId: c.getString("userId"),
-        isAdmin: c.getBool("isAdmin")
+        authType: (c.get("authType") ?? "").toStr(),
+        userId: (c.get("userId") ?? "").toStr(),
+        isAdmin: c.get("isAdmin") == true
     })
 )
 
 def handleGetThemes(*serve.Context c) (
-    string sortBy = c.queryDefault("sort", "newest")
-    string platformFilter = c.query("platform").toLower()
+    string sortBy = c.query("sort") ?? "newest"
+    string platformFilter = (c.query("platform") ?? "").toLower()
 
     if sortBy != "newest" and sortBy != "likes" and sortBy != "name" (
         sortBy = "newest"
     )
 
-    auto result = listThemes(sortBy)
+    auto res = listThemes(sortBy)
 
-    if !result.ok (
+    if !res.ok (
         c.json(500, {ok: false, error: "failed to load themes"})
         return
     )
 
-    array themes = result.themes.assert(array)
+    array themes = res.themes.assert(array)
 
     if platformFilter != "" (
         array filtered = []
@@ -54,21 +54,21 @@ def handleGetThemes(*serve.Context c) (
 )
 
 def handleGetTheme(*serve.Context c) (
-    string uuid = c.query("uuid")
+    string uuid = c.query("uuid") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
         return
     )
 
-    auto result = getTheme(uuid)
+    auto res = getTheme(uuid)
 
-    if !result.ok (
+    if !res.ok (
         c.json(404, {ok: false, error: "theme not found"})
         return
     )
 
-    object theme = result.theme
+    object theme = res.theme
     object ratings = getRatings(uuid)
     theme.likes = ratings.likes
     theme.dislikes = ratings.dislikes
@@ -106,13 +106,13 @@ def buildExportMetadata(object themeData, object themeEntry) object (
 )
 
 def exportThemeForPlatform(string uuid, string platform) object (
-    auto result = loadThemeFile(uuid)
+    auto res = loadThemeFile(uuid)
 
-    if !result.ok (
+    if !res.ok (
         return {ok: false, status: 404, error: "theme not found"}
     )
 
-    object themeData = result.data.assert(object)
+    object themeData = res.data.assert(object)
     object themeEntry = themeData.theme.assert(object)
 
     string targetPlatform = platform
@@ -165,8 +165,8 @@ def exportThemeForPlatform(string uuid, string platform) object (
 )
 
 def trackDownload(*serve.Context c, string uuid) (
-    if c.getBool("authenticated") (
-        string userId = c.getString("userId")
+    if c.get("authenticated") == true (
+        string userId = (c.get("userId") ?? "").toStr()
         if !hasDownloaded(uuid, userId) (
             recordDownload(uuid, userId)
         )
@@ -174,18 +174,18 @@ def trackDownload(*serve.Context c, string uuid) (
 )
 
 def handleDownloadTheme(*serve.Context c) (
-    string uuid = c.query("uuid")
-    string platform = c.query("platform").toLower()
+    string uuid = c.query("uuid") ?? ""
+    string platform = (c.query("platform") ?? "").toLower()
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
         return
     )
 
-    auto result = exportThemeForPlatform(uuid, platform)
+    auto res = exportThemeForPlatform(uuid, platform)
 
-    if !result.ok (
-        c.json(result.status.toNum().toInt(), {ok: false, error: result.error})
+    if !res.ok (
+        c.json(res.status.toNum().toInt(), {ok: false, error: res.error})
         return
     )
 
@@ -197,12 +197,12 @@ def handleDownloadTheme(*serve.Context c) (
     trackDownload(c, uuid)
 
     c.setHeader("Content-Disposition", "attachment; filename=" ++ filename)
-    c.json(200, result.theme)
+    c.json(200, res.theme)
 )
 
 def handleExportToPlatform(*serve.Context c) (
-    string uuid = c.query("uuid")
-    string platform = c.query("platform").toLower()
+    string uuid = c.query("uuid") ?? ""
+    string platform = (c.query("platform") ?? "").toLower()
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
@@ -214,17 +214,17 @@ def handleExportToPlatform(*serve.Context c) (
         return
     )
 
-    auto result = exportThemeForPlatform(uuid, platform)
+    auto res = exportThemeForPlatform(uuid, platform)
 
-    if !result.ok (
-        c.json(result.status.toNum().toInt(), {ok: false, error: result.error})
+    if !res.ok (
+        c.json(res.status.toNum().toInt(), {ok: false, error: res.error})
         return
     )
 
     trackDownload(c, uuid)
 
     c.setHeader("Content-Disposition", "attachment; filename=" ++ uuid ++ "-" ++ platform ++ ".json")
-    c.json(200, result.theme)
+    c.json(200, res.theme)
 )
 
 def handleDetectPlatform(*serve.Context c) (
@@ -246,8 +246,8 @@ def handleDetectPlatform(*serve.Context c) (
 )
 
 def handleCreateTheme(*serve.Context c) (
-    string userId = c.getString("userId")
-    string authType = c.getString("authType")
+    string userId = (c.get("userId") ?? "").toStr()
+    string authType = (c.get("authType") ?? "").toStr()
 
     object uploadData = c.bodyJSON()
 
@@ -349,12 +349,12 @@ def handleCreateTheme(*serve.Context c) (
                 platform: platform
             }
 
-            auto result = createUserTheme(themeData, userId, authType)
+            auto res = createUserTheme(themeData, userId, authType)
 
-            if result.ok (
-                createdUUIDs.append(result.uuid)
+            if res.ok (
+                createdUUIDs.append(res.uuid)
             ) else (
-                errors.append("failed to create '" ++ themeName ++ "': " ++ result.error)
+                errors.append("failed to create '" ++ themeName ++ "': " ++ res.error)
             )
         )
     )
@@ -368,7 +368,7 @@ def handleCreateTheme(*serve.Context c) (
 )
 
 def handleUpdateThemeName(*serve.Context c) (
-    string userId = c.getString("userId")
+    string userId = (c.get("userId") ?? "").toStr()
 
     object uploadData = c.bodyJSON()
     string uuid = (uploadData.uuid ?? "").toStr()
@@ -402,10 +402,10 @@ def handleUpdateThemeName(*serve.Context c) (
         return
     )
 
-    auto result = updateTheme(uuid, {name: name, description: description}, userId)
+    auto res = updateTheme(uuid, {name: name, description: description}, userId)
 
-    if !result.ok (
-        c.json(500, {ok: false, error: result.error})
+    if !res.ok (
+        c.json(500, {ok: false, error: res.error})
         return
     )
 
@@ -413,27 +413,27 @@ def handleUpdateThemeName(*serve.Context c) (
 )
 
 def handleDeleteTheme(*serve.Context c) (
-    string userId = c.getString("userId")
-    boolean isAdmin = c.getBool("isAdmin")
-    string uuid = c.query("uuid")
+    string userId = (c.get("userId") ?? "").toStr()
+    boolean isAdmin = c.get("isAdmin") == true
+    string uuid = c.query("uuid") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
         return
     )
 
-    auto result = deleteTheme(uuid, userId, isAdmin)
+    auto res = deleteTheme(uuid, userId, isAdmin)
 
-    if !result.ok (
-        if result.error.toStr() == "not authorized" (
+    if !res.ok (
+        if res.error.toStr() == "not authorized" (
             c.json(403, {ok: false, error: "not authorized"})
             return
         )
-        if result.error.toStr() == "theme not found" (
+        if res.error.toStr() == "theme not found" (
             c.json(404, {ok: false, error: "theme not found"})
             return
         )
-        c.json(500, {ok: false, error: result.error})
+        c.json(500, {ok: false, error: res.error})
         return
     )
 
@@ -441,10 +441,10 @@ def handleDeleteTheme(*serve.Context c) (
 )
 
 def handleRateTheme(*serve.Context c) (
-    string userId = c.getString("userId")
+    string userId = (c.get("userId") ?? "").toStr()
 
-    string uuid = c.formValue("uuid")
-    string rating = c.formValue("rating")
+    string uuid = c.formValue("uuid") ?? ""
+    string rating = c.formValue("rating") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
@@ -475,7 +475,7 @@ def handleRateTheme(*serve.Context c) (
 )
 
 def handleGetRatings(*serve.Context c) (
-    string uuid = c.query("uuid")
+    string uuid = c.query("uuid") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
@@ -488,40 +488,40 @@ def handleGetRatings(*serve.Context c) (
 )
 
 def handleGetUserThemes(*serve.Context c) (
-    string username = c.query("username")
-    string authType = c.queryDefault("authType", "rotur")
+    string username = c.query("username") ?? ""
+    string authType = c.query("authType") ?? "rotur"
 
     if username == "" (
         c.json(400, {ok: false, error: "missing username"})
         return
     )
 
-    auto result = getUserThemes(username, authType)
+    auto res = getUserThemes(username, authType)
 
-    if !result.ok (
+    if !res.ok (
         c.json(404, {ok: false, error: "user not found"})
         return
     )
 
-    c.json(200, {ok: true, themes: result.themes, user: result.user})
+    c.json(200, {ok: true, themes: res.themes, user: res.user})
 )
 
 def handleGetLikedThemesAPI(*serve.Context c) (
-    string userId = c.getString("userId")
-    string authType = c.getString("authType")
+    string userId = (c.get("userId") ?? "").toStr()
+    string authType = (c.get("authType") ?? "").toStr()
 
-    auto result = getUserLikedThemes(userId, authType)
+    auto res = getUserLikedThemes(userId, authType)
 
-    if !result.ok (
-        c.json(500, {ok: false, error: result.error})
+    if !res.ok (
+        c.json(500, {ok: false, error: res.error})
         return
     )
 
-    c.json(200, {ok: true, themes: result.themes})
+    c.json(200, {ok: true, themes: res.themes})
 )
 
 def handleGetDownloadCount(*serve.Context c) (
-    string uuid = c.query("uuid")
+    string uuid = c.query("uuid") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
@@ -533,21 +533,21 @@ def handleGetDownloadCount(*serve.Context c) (
 )
 
 def handleCheckDownloaded(*serve.Context c) (
-    string uuid = c.query("uuid")
+    string uuid = c.query("uuid") ?? ""
 
     if uuid == "" (
         c.json(400, {ok: false, error: "missing uuid"})
         return
     )
 
-    string userId = c.getString("userId")
+    string userId = (c.get("userId") ?? "").toStr()
     boolean downloaded = hasDownloaded(uuid, userId)
     c.json(200, {ok: true, downloaded: downloaded})
 )
 
 def handleDownloadAllThemes(*serve.Context c) (
-    string userId = c.getString("userId")
-    string authType = c.getString("authType")
+    string userId = (c.get("userId") ?? "").toStr()
+    string authType = (c.get("authType") ?? "").toStr()
 
     auto userResult = getUser(userId, authType)
     if !userResult.ok (
@@ -577,8 +577,8 @@ def handleDownloadAllThemes(*serve.Context c) (
 )
 
 def handleDeleteAllUserData(*serve.Context c) (
-    string userId = c.getString("userId")
-    string authType = c.getString("authType")
+    string userId = (c.get("userId") ?? "").toStr()
+    string authType = (c.get("authType") ?? "").toStr()
 
     auto userResult = getUser(userId, authType)
     if !userResult.ok (

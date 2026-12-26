@@ -43,7 +43,7 @@ def getMistwarpSourceTheme(object themeJson) object (
 )
 
 def extractGradientColors(object accent) object (
-    object result = {
+    object res = {
         gradient: [{color: "#4c97ff", position: 0}, {color: "#9966ff", position: 100}],
         primary: "#4c97ff",
         secondary: "#9966ff",
@@ -51,24 +51,24 @@ def extractGradientColors(object accent) object (
     }
     
     if !accent.contains("colors") (
-        return result
+        return res
     )
     
     array colors = accent.colors.toArray()
     if colors.len > 0 (
-        result.gradient = colors
+        res.gradient = colors
         object firstObj = colors[1]
-        result.primary = prop(firstObj, "color")
+        res.primary = prop(firstObj, "color")
     )
     if colors.len > 1 (
         object lastObj = colors[colors.len]
-        result.secondary = prop(lastObj, "color")
+        res.secondary = prop(lastObj, "color")
     )
     if accent.contains("direction") (
-        result.direction = accent.direction.toNum()
+        res.direction = accent.direction.toNum()
     )
     
-    return result
+    return res
 )
 
 def normalizeThemeToIntermediate(object themeJson, string platformId) object (
@@ -173,7 +173,7 @@ def normalizeThemeToIntermediate(object themeJson, string platformId) object (
 )
 
 def convertIntermediateToOriginal(object intermediate, string platformId) object (
-    string timeStr = time.Now().Format("2006-01-02T15:04:05.999Z").toStr()
+    string timeStr = isoNow()
     platformId = platformId.toLower()
     
     if platformId == "mistwarp" (
@@ -182,7 +182,7 @@ def convertIntermediateToOriginal(object intermediate, string platformId) object
                 colors: intermediate.colors.gradient,
                 direction: intermediate.colors.gradientDirection
             },
-            createdAt: time.Now().Format("2006-01-02T15:04:05.999Z"),
+            createdAt: isoNow(),
             gui: "light",
             blocks: "three",
             menuBarAlign: "center"
@@ -240,13 +240,13 @@ def convertIntermediateToOriginal(object intermediate, string platformId) object
 )
 
 def exportToPlatform(object intermediate, string targetPlatformId, object metadata) object (
-    auto result = convertIntermediateToOriginal(intermediate, targetPlatformId)
+    auto res = convertIntermediateToOriginal(intermediate, targetPlatformId)
     
-    if !result.ok (
-        return {ok: false, error: result.error}
+    if !res.ok (
+        return {ok: false, error: res.error}
     )
     
-    object theme = result.theme
+    object theme = res.theme
     
     if targetPlatformId.toLower() == "mistwarp" (
         object mistwarpExport = {

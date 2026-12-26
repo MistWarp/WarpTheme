@@ -12,7 +12,7 @@
 </head>
 
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
 
     <main class="main-content">
         <section class="toolbar">
@@ -37,39 +37,37 @@
                 <label for="platform-select">Platform</label>
                 <select id="platform-select">
                     <option value="">All Platforms</option>
-                    {{range $id, $mod := .Mods}}
-                    <option value="{{$id}}" {{if eq $id $.PlatformFilter}}selected{{end}}>{{$mod.name}}</option>
-                    {{end}}
+                    {{#each Mods}}
+                    <option value="{{Id}}" {{#if Selected}}selected{{/if}}>{{Name}}</option>
+                    {{/each}}
                 </select>
             </div>
             <div class="sort-controls">
                 <label for="sort-select">Sort by</label>
                 <select id="sort-select">
-                    <option value="newest" {{if eq .SortBy "newest" }}selected{{end}}>Newest</option>
-                    <option value="likes" {{if eq .SortBy "likes" }}selected{{end}}>Most Liked</option>
-                    <option value="name" {{if eq .SortBy "name" }}selected{{end}}>Name</option>
+                    <option value="newest" {{#if SortNewest}}selected{{/if}}>Newest</option>
+                    <option value="likes" {{#if SortLikes}}selected{{/if}}>Most Liked</option>
+                    <option value="name" {{#if SortName}}selected{{/if}}>Name</option>
                 </select>
             </div>
         </section>
 
         <section id="themes-grid" class="themes-grid" aria-label="Theme gallery">
-            {{if .Themes}}
-                {{range .Themes}}
-                    {{template "theme-card" (themeCardData . $.Mods true false false $.Users)}}
-                {{end}}
+            {{#if Themes}}
+            {{& Themes}}
             {{else}}
             <div class="empty-state">
                 <i data-lucide="palette"></i>
                 <p>No themes yet. Be the first to create one!</p>
-                {{if .Authenticated}}
+                {{#if Authenticated}}
                 <a href="/upload" class="btn primary">Create Theme</a>
-                {{end}}
+                {{/if}}
             </div>
-            {{end}}
+            {{/if}}
         </section>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script>

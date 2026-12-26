@@ -12,7 +12,7 @@
 </head>
 
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
 
     <main class="main-content">
         <div class="page-header">
@@ -47,7 +47,7 @@
         </div>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script>
         lucide.createIcons();

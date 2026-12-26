@@ -9,21 +9,15 @@
     <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
 
     <main class="main-content">
         <div id="themes-grid" class="themes-grid">
-            {{if .Themes}}
-                {{range .Themes}}
-                {{template "theme-card" (themeCardData . $.Mods true false true $.Users)}}
-                {{end}}
-            {{else}}
-                {{template "empty-state" (emptyStateData "heart" "You haven't liked any themes yet." true "/themes" "Browse Themes")}}
-            {{end}}
+            {{& Themes}}
         </div>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script>

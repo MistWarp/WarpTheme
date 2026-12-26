@@ -1,9 +1,9 @@
 def loadReports() array (
-    auto result = readFile(reportsFile)
-    if !result.ok (
+    auto res = readFile(reportsFile)
+    if !res.ok (
         return []
     )
-    object data = result.data.assert(object)
+    object data = res.data.assert(object)
     return data.reports.assert(array)
 )
 
@@ -12,8 +12,8 @@ def saveReports(array reports) boolean (
 )
 
 def handleCreateReport(*serve.Context c) (
-    string userId = c.getString("userId")
-    string username = c.getString("username")
+    string userId = (c.get("userId") ?? "").toStr()
+    string username = (c.get("username") ?? "").toStr()
 
     object body = c.bodyJSON()
     string uuid = body.uuid.toStr()
@@ -77,7 +77,7 @@ def handleCreateReport(*serve.Context c) (
 )
 
 def handleGetReports(*serve.Context c) (
-    string status = c.queryDefault("status", "open")
+    string status = c.query("status") ?? "open"
 
     array reports = loadReports()
     array filtered = []
@@ -94,7 +94,7 @@ def handleGetReports(*serve.Context c) (
 )
 
 def handleResolveReport(*serve.Context c) (
-    string adminId = c.getString("userId")
+    string adminId = (c.get("userId") ?? "").toStr()
 
     object body = c.bodyJSON()
     string reportId = body.id.toStr()

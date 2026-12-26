@@ -1,0 +1,201 @@
+// View data for the templates, which only print values, test them and loop.
+// Views escape HTML; the values that land in a URL or a style attribute are
+// made safe here, since theme files are uploaded by anyone.
+
+def renderPage(*serve.Context c, string name, object data, int status = 200) (
+    data.Nav = partial("nav", navData(data))
+    data.Footer = partial("footer", {ActiveAbout: data.ActivePage == "about"})
+    c.render("pages/" ++ name, data, {status: status})
+)
+
+def notFoundPage(*serve.Context c) (
+    renderPage(c, "404", {}, 404)
+)
+
+def partial(string name, object data) string (
+    return template.render(fs.readFile("templates/components/" ++ name ++ ".html"), data, {html: true})
+)
+
+def navData(object page) object (
+    string active = (page.ActivePage ?? "").toStr()
+    object user = asObject(page.User)
+    string username = (user.username ?? "").toStr()
+    string authType = (user.authType ?? "").toStr()
+    return {
+        ActiveHome: active == "home",
+        ActiveThemes: active == "themes",
+        ActiveMyThemes: active == "my-themes",
+        ActiveUpload: active == "upload",
+        ActiveProfile: active == "profile",
+        ActiveLikes: active == "likes",
+        ActiveSettings: active == "settings",
+        ActiveAuth: active == "auth",
+        Authenticated: page.Authenticated == true,
+        HasUser: user.getKeys().len > 0,
+        Avatar: avatarURL(user, authType),
+        Username: username,
+        DisplayName: formatUsername(username, authType),
+        UserIdQuery: url.escape((page.UserId ?? "").toStr()),
+        AuthTypeQuery: url.escape(authType)
+    }
+)
+
+def emptyState(string icon, string message, string ctaUrl = "", string ctaText = "") string (
+    return partial("empty-state", {Icon: icon, Message: message, CtaUrl: ctaUrl, CtaText: ctaText})
+)
+
+// options: showAuthor, showActions, showDate
+def themeCards(array themes, object mods, object users, object options) string (
+    array cards = []
+    for i themes.len (
+        cards.append(themeCard(asObject(themes[i]), mods, users, options))
+    )
+    return partial("theme-cards", {Cards: cards})
+)
+
+def themeCard(object theme, object mods, object users, object options) object (
+    string author = (theme.author ?? "").toStr()
+    string platform = (theme.platform ?? "").toStr()
+    object themeColors = asObject(theme.colors)
+    object accent = asObject(theme.accent)
+    boolean hasColors = themeColors.getKeys().len > 0
+    boolean hasAccent = !hasColors and accent.getKeys().len > 0
+
+    object user = {}
+    if options.showAuthor == true (
+        user = asObject(users[author])
+    )
+    string username = (user.username ?? "").toStr()
+    string authType = (user.authType ?? "").toStr()
+    object mod = asObject(mods[platform.toLower()])
+
+    string cardDate = ""
+    if options.showDate == true (
+        cardDate = formatDate(theme.createdAt)
+    )
+    string colorsJson = ""
+    if hasColors (
+        colorsJson = json.stringify(themeColors)
+    )
+    string accentJson = ""
+    if hasAccent (
+        accentJson = json.stringify(accent)
+    )
+
+    return {
+        Uuid: (theme.uuid ?? "").toStr(),
+        Name: (theme.name ?? "").toStr(),
+        Description: (theme.description ?? "").toStr(),
+        Platform: platform,
+        CreatedAt: (theme.createdAt ?? "").toStr(),
+        Link: "/themes/" ++ pathPart(author) ++ "/" ++ pathPart(slugify((theme.name ?? "").toStr())),
+        Gradient: themeGradient(themeColors, accent),
+        Colors: colorsJson,
+        Accent: accentJson,
+        ShowActions: options.showActions == true,
+        HasAuthor: user.getKeys().len > 0,
+        AuthorQuery: url.escape(author),
+        AuthorAvatar: avatarURL(user, authType),
+        AuthorName: username,
+        AuthorDisplayName: formatUsername(username, authType),
+        Score: formatNumber(countOf(theme.likes) - countOf(theme.dislikes)),
+        Downloads: formatNumber(countOf(theme.downloads)),
+        ModName: (mod.name ?? "").toStr(),
+        ModIcon: (mod.icon ?? "").toStr(),
+        ModQuery: url.escape(platform.toLower()),
+        Date: cardDate
+    }
+)
+
+// The mods as a list sorted by id.
+def modList(object mods, string selected = "") array (
+    array ids = mods.getKeys().sort()
+    array list = []
+    for i ids.len (
+        string id = ids[i].toStr()
+        object mod = asObject(mods[id])
+        list.append({
+            Id: id,
+            Name: (mod.name ?? "").toStr(),
+            Icon: (mod.icon ?? "").toStr(),
+            Selected: id == selected
+        })
+    )
+    return list
+)
+
+def asObject(any value) object (
+    if typeof(value) != "object" (
+        return {}
+    )
+    return value.assert(object)
+)
+
+def countOf(any value) number (
+    return (value ?? 0).toNum()
+)
+
+// Empty when there are no colours, so the style attribute stays empty too.
+def themeGradient(object themeColors, object accent) string (
+    if themeColors.getKeys().len > 0 (
+        return buildGradientFromColors(themeColors)
+    )
+    if accent.getKeys().len > 0 (
+        return buildGradientFromAccent(accent)
+    )
+    return ""
+)
+
+def previewColors(object themeColors, object accent) array (
+    array stops = []
+    if typeof(themeColors.gradient) == "array" (
+        stops = themeColors.gradient.assert(array)
+    )
+    if stops.len == 0 and typeof(accent.colors) == "array" (
+        stops = accent.colors.assert(array)
+    )
+    if stops.len == 0 (
+        return ["#4c97ff", "#9966ff"]
+    )
+    array list = []
+    for i stops.len (
+        list.append(cssColor(extractColorValue(stops[i])))
+    )
+    return list
+)
+
+// A hex, named or rgb()/hsl() colour, or "" for anything else: a style
+// attribute must not receive other CSS.
+def cssColor(string value) string (
+    if regex.match("^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|(rgb|hsl)a?\\([0-9a-z .,%/]+\\))$", value) (
+        return value
+    )
+    return ""
+)
+
+// An http(s) or relative URL, or "" for any other scheme.
+def safeURL(string value) string (
+    if regex.match("(?i)^(https?:|[^:]*/|[^:]*$)", value) (
+        return value
+    )
+    return ""
+)
+
+def pathPart(string value) string (
+    return url.escape(value).replace("+", "%20")
+)
+
+def avatarURL(object user, string authType) string (
+    string username = (user.username ?? "").toStr()
+    if authType == "scratch" (
+        string avatar = safeURL((user.avatar ?? "").toStr())
+        if avatar != "" (
+            return avatar
+        )
+        return getScratchUserAvatarURL(username)
+    )
+    if authType == "rotur" (
+        return "https://avatars.rotur.dev/" ++ pathPart(username)
+    )
+    return ""
+)

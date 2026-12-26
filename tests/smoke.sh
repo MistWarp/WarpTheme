@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 cd "$ROOT"
-"$HOME/osl/osl" compile main.osl -o "$TMP/warptheme" >/dev/null
+"${OSL:-osl}" compile main.osl -o "$TMP/warptheme" >/dev/null
 cp -R templates static mods.json "$TMP/"
 mkdir -p "$TMP/data/users" "$TMP/data/sessions"
 NOW=$(($(date +%s) * 1000))

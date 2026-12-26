@@ -1,0 +1,59 @@
+{{#each Cards}}
+<article class="theme-card" data-uuid="{{Uuid}}" data-name="{{Name}}" data-platform="{{Platform}}" data-created-at="{{CreatedAt}}">
+    <div class="theme-card-header" style="{{Gradient}}" {{#if Colors}}data-colors='{{Colors}}'{{/if}}{{#if Accent}}data-accent='{{Accent}}'{{/if}}>
+        <div class="theme-card-header-left">
+        </div>
+        <div class="theme-card-actions">
+            <a href="{{Link}}" class="view-btn" title="View Theme">
+                <i data-lucide="eye"></i>
+            </a>
+            {{#if ShowActions}}
+            <button class="rename-btn action-btn" title="Rename Theme" data-uuid="{{Uuid}}" data-name="{{Name}}" data-description="{{Description}}">
+                <i data-lucide="edit"></i>
+            </button>
+            <button class="delete-btn action-btn" title="Delete Theme" data-uuid="{{Uuid}}">
+                <i data-lucide="trash-2"></i>
+            </button>
+            {{/if}}
+        </div>
+    </div>
+<div class="theme-card-body">
+  <a href="{{Link}}" class="theme-name-link">
+    <h3 class="theme-name">{{Name}}</h3>
+  </a>
+  <p class="theme-description truncate">{{#if Description}}{{Description}}{{else}}&nbsp;{{/if}}</p>
+</div>
+    <div class="theme-card-footer">
+        {{#if HasAuthor}}
+<div class="theme-author">
+  <a href="/profile?userId={{AuthorQuery}}" class="author-link">
+    {{#if AuthorAvatar}}
+    <img src="{{AuthorAvatar}}" alt="{{AuthorName}}" class="author-avatar">
+    {{else}}
+    <div class="author-avatar avatar-placeholder">{{AuthorName}}</div>
+    {{/if}}
+    <span class="author-name">{{AuthorDisplayName}}</span>
+  </a>
+</div>
+        {{/if}}
+        <div class="theme-stats">
+            <div class="stat">
+                <i data-lucide="heart"></i>
+                <span>{{Score}}</span>
+            </div>
+            <div class="stat">
+                <i data-lucide="download"></i>
+                <span>{{Downloads}}</span>
+            </div>
+            {{#if ModName}}
+            <a href="/themes?platform={{ModQuery}}" class="mod-icon-link" title="{{ModName}} (click to filter)">
+                <img src="{{ModIcon}}" alt="{{ModName}}" class="mod-icon">
+            </a>
+            {{/if}}
+            {{#if Date}}
+            <span class="created-at">{{Date}}</span>
+            {{/if}}
+        </div>
+    </div>
+</article>
+{{/each}}

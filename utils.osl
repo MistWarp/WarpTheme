@@ -1,21 +1,9 @@
-def encodeURIComponent(string str) string (
-    return url.escape(str)
-)
-
-def decodeURIComponent(string str) string (
-    return url.unescape(str)
-)
-
 def getScratchUserAvatarURL(string username) string (
     string actualUsername = username
     if actualUsername.startsWith("@") (
         actualUsername = actualUsername.trim(2, actualUsername.len)
     )
     return "https://uploads.scratch.mit.edu/get_image/user/" ++ actualUsername ++ "_90x90.png"
-)
-
-def safeStyle(string str) any (
-    return raw("template.CSS(str)")
 )
 
 def formatUsername(string username, string authType) string (
@@ -27,72 +15,7 @@ def formatUsername(string username, string authType) string (
     return username
 )
 
-def getModIconURL(string icon) string (
-    if icon == "" (
-        return ""
-    )
-    if icon.contains("http") (
-        return icon
-    )
-    return icon
-)
-
-def getPreviewURL(object mod, string appURL, string themeUUID) string (
-    if mod == null (
-        return ""
-    )
-    if !mod.contains("previewUrl") (
-        return ""
-    )
-    string previewUrl = mod.previewUrl.toStr()
-    string downloadURL = appURL ++ "/api/theme/download?uuid=" ++ themeUUID
-    return previewUrl.replace("{DOWNLOAD_URL}", encodeURIComponent(downloadURL)).toStr()
-)
-
-def getPlatformName(object mods, string platformId) string (
-    if mods == null or platformId == "" (
-        return ""
-    )
-    platformId = platformId.toLower()
-    if mods.contains(platformId) (
-        object mod = mods[platformId]
-        if mod.contains("name") (
-            return mod.name.toStr()
-        )
-    )
-    return platformId
-)
-
-def getPlatformIcon(object mods, string platformId) string (
-    if mods == null or platformId == "" (
-        return ""
-    )
-    platformId = platformId.toLower()
-    if mods.contains(platformId) (
-        object mod = mods[platformId]
-        if mod.contains("icon") (
-            return mod.icon.toStr()
-        )
-    )
-    return ""
-)
-
-def getModObject(object mods, string platformId) object (
-    if mods == null or platformId == "" (
-        return {}
-    )
-    platformId = platformId.toLower()
-    if mods.contains(platformId) (
-        return mods[platformId].assert(object)
-    )
-    return {}
-)
-
 def buildGradientFromAccent(object accent) string (
-    if accent == null (
-        return "background: linear-gradient(135deg, #4c97ff, #9966ff);"
-    )
-
     object colors = {}
     if accent.contains("colors") (
         colors.gradient = accent.colors
@@ -113,10 +36,6 @@ def buildGradientFromColors(object colors) string (
     array colorStrings = []
     string colorVal = ""
     number direction = 135
-    
-    if colors == null (
-        return "background: linear-gradient(135deg, #4c97ff, #9966ff);"
-    )
     
     if colors.contains("gradient") (
         gradientColors = colors.gradient.toArray()
@@ -175,14 +94,6 @@ def extractColorValue(any colorObj) string (
     return ""
 )
 
-def truncateString(string str, number maxLen) string (
-    if str.len <= maxLen (
-        return str
-    )
-    number endIdx = raw("int(maxLen - 3)")
-    return str.trim(1, endIdx) ++ "..."
-)
-
 def generateThemeCardColors(object accent) array (
     auto colors = []
     array accentColors = accent.colors.assert(array)
@@ -204,39 +115,55 @@ def generateThemeCardColors(object accent) array (
     return colors
 )
 
-def formatNumber(any num) string (
-    raw("var n float64")
-    raw("if jn, ok := num.(OSLjson.Number); ok { n, _ = jn.Float64() } else { switch v := num.(type) { case float64: n = v; case int: n = float64(v) } }")
-    raw("if n >= 1000000 { return fmt.Sprintf(\"%.1fM\", n/1000000) } else if n >= 1000 { return fmt.Sprintf(\"%.1fK\", n/1000) } else { return fmt.Sprintf(\"%.0f\", n) }")
+def formatNumber(number n) string (
+    if n >= 1000000 (
+        return math.toFixed(n / 1000000, 1) ++ "M"
+    )
+    if n >= 1000 (
+        return math.toFixed(n / 1000, 1) ++ "K"
+    )
+    return math.toFixed(n, 0)
 )
 
-def formatDate(any dateInput) string (
-    raw("dateStr := \"\"")
-    raw("switch v := dateInput.(type) {")
-    raw("  case string:")
-    raw("    dateStr = v")
-    raw("  case OSLjson.Number:")
-    raw("    dateStr = v.String()")
-    raw("  case float64:")
-    raw("    ts := int64(v)")
-    raw("    if ts > 1e12 {")
-    raw("      dateStr = time.UnixMilli(ts).Format(time.RFC3339)")
-    raw("    } else {")
-    raw("      dateStr = time.Unix(ts, 0).Format(time.RFC3339)")
-    raw("    }")
-    raw("  case int:")
-    raw("    ts := int64(v)")
-    raw("    if ts > 1e12 {")
-    raw("      dateStr = time.UnixMilli(ts).Format(time.RFC3339)")
-    raw("    } else {")
-    raw("      dateStr = time.Unix(ts, 0).Format(time.RFC3339)")
-    raw("    }")
-    raw("}")
-    raw("t, err := time.Parse(time.RFC3339, dateStr)")
-    raw("if err != nil { return \"unknown\" }")
-    raw("now := time.Now()")
-    raw("diff := int(now.Sub(t).Seconds())")
-    raw("if diff < 60 { return \"just now\" } else if diff < 3600 { return fmt.Sprintf(\"%dm ago\", diff/60) } else if diff < 86400 { return fmt.Sprintf(\"%dh ago\", diff/3600) } else if diff < 604800 { return fmt.Sprintf(\"%dd ago\", diff/86400) } else if diff < 2592000 { return fmt.Sprintf(\"%dw ago\", diff/604800) } else { return t.Format(\"2006-01-02\") }")
+// RFC 3339 text, or a unix time in seconds or milliseconds.
+def parseDate(any value) date.DateTime? (
+    if typeof(value) == "number" (
+        number ts = value.toNum()
+        if ts > 1000000000000 (
+            return date.fromUnixMillis(ts.toInt())
+        )
+        return date.fromUnix(ts.toInt())
+    )
+    return date.parse((value ?? "").toStr()).unwrapOr(null)
+)
+
+def formatDate(any value) string (
+    date.DateTime? when = parseDate(value)
+    if when == null (
+        return "unknown"
+    )
+    int seconds = date.now().unix() - when.unix()
+    if seconds < 60 (
+        return "just now"
+    )
+    if seconds < 3600 (
+        return (seconds / 60).floor().toStr() ++ "m ago"
+    )
+    if seconds < 86400 (
+        return (seconds / 3600).floor().toStr() ++ "h ago"
+    )
+    if seconds < 604800 (
+        return (seconds / 86400).floor().toStr() ++ "d ago"
+    )
+    if seconds < 2592000 (
+        return (seconds / 604800).floor().toStr() ++ "w ago"
+    )
+    return when.format("YYYY-MM-DD")
+)
+
+// The current time as text such as 2026-01-02T03:04:05.678Z.
+def isoNow() string (
+    return date.now().format("YYYY-MM-DDTHH:mm:ss.SSS[Z]")
 )
 
 def isValidURL(string urlStr) boolean (
@@ -244,51 +171,32 @@ def isValidURL(string urlStr) boolean (
 )
 
 def sanitizeHTML(string input) string (
-    string result = input
+    string res = input
 
-    result = result.replace("<", "&lt;").toStr()
-    result = result.replace(">", "&gt;").toStr()
-    result = result.replace("\"", "&quot;").toStr()
-    result = result.replace("'", "&#x27;").toStr()
+    res = res.replace("<", "&lt;").toStr()
+    res = res.replace(">", "&gt;").toStr()
+    res = res.replace("\"", "&quot;").toStr()
+    res = res.replace("'", "&#x27;").toStr()
 
-    return result
+    return res
 )
 
 def escapeJSON(string input) string (
-    string result = input
+    string res = input
 
-    result = result.replace("\\", "\\\\").toStr()
-    result = result.replace("\"", "\\\"").toStr()
-    result = result.replace("\n", "\\n").toStr()
-    result = result.replace("\r", "\\r").toStr()
-    result = result.replace("\t", "\\t").toStr()
+    res = res.replace("\\", "\\\\").toStr()
+    res = res.replace("\"", "\\\"").toStr()
+    res = res.replace("\n", "\\n").toStr()
+    res = res.replace("\r", "\\r").toStr()
+    res = res.replace("\t", "\\t").toStr()
 
-    return result
-)
-
-def toJson(any data) string (
-    if data == null (
-        return ""
-    )
-    return json.stringify(data).toStr()
-)
-
-def sub(number a, number b) number (
-    return a - b
-)
-
-def toLower(string str) string (
-    return str.toLower()
-)
-
-def toUpper(string str) string (
-    return str.toUpper()
+    return res
 )
 
 def slugify(string str) string (
-    string result = str.toLower()
-    result = result.replace(" ", "-").toStr()
-    return result
+    string res = str.toLower()
+    res = res.replace(" ", "-").toStr()
+    return res
 )
 
 def prop(any obj, string key) any (
@@ -300,25 +208,4 @@ def prop(any obj, string key) any (
         return o[key]
     )
     return ""
-)
-
-def emptyStateData(string icon, string message, boolean cta, string ctaUrl, string ctaText) object (
-    return {
-        icon: icon,
-        message: message,
-        cta: cta,
-        ctaUrl: ctaUrl,
-        ctaText: ctaText
-    }
-)
-
-def themeCardData(object theme, object mods, boolean showAuthor, boolean showActions, boolean showDate, object users) object (
-    return {
-        Theme: theme,
-        Mods: mods,
-        ShowAuthor: showAuthor,
-        ShowActions: showActions,
-        ShowDate: showDate,
-        Users: users
-    }
 )

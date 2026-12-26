@@ -1,4 +1,3 @@
-{{define "footer"}}
 <footer class="footer">
     <div class="footer-container">
         <div class="footer-section">
@@ -9,7 +8,7 @@
         <div class="footer-section">
             <h4 class="footer-heading">Links</h4>
             <ul class="footer-links">
-                <li><a href="/about" class="footer-link {{if eq .ActivePage "about"}}active{{end}}">About</a></li>
+                <li><a href="/about" class="footer-link {{#if ActiveAbout}}active{{/if}}">About</a></li>
                 <li><a href="https://scratch.mit.edu/users/m1stium" class="footer-link" target="_blank" rel="noopener noreferrer">Get in Contact</a></li>
             </ul>
         </div>
@@ -30,4 +29,3 @@
         </div>
     </div>
 </footer>
-{{end}}

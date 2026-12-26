@@ -14,7 +14,7 @@
     </style>
 </head>
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
     
     <main class="main-content">
         <div class="settings-container">
@@ -82,7 +82,7 @@
         </div>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script src="/static/js/settings.js"></script>

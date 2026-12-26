@@ -64,7 +64,7 @@
     </style>
 </head>
 <body>
-    {{template "nav" .}}
+    {{& Nav}}
     
     <main class="main-content">
         <div class="success-container">
@@ -75,11 +75,11 @@
             <h1 class="success-title">Upload Successful!</h1>
             
             <p class="success-message">
-                Your theme{{if gt .ThemeCount 1}}s{{end}} {{if eq .ThemeCount 1}}has{{else}}have{{end}} been uploaded successfully.
+                Your theme{{Plural}} {{Verb}} been uploaded successfully.
             </p>
             
-            <div class="theme-count">{{.ThemeCount}}</div>
-            <div class="theme-count-label">theme{{if gt .ThemeCount 1}}s{{end}} uploaded</div>
+            <div class="theme-count">{{ThemeCount}}</div>
+            <div class="theme-count-label">theme{{Plural}} uploaded</div>
             
             <div class="success-actions">
                 <a href="/my-themes" class="btn primary">
@@ -98,7 +98,7 @@
         </div>
     </main>
 
-    {{template "footer" .}}
+    {{& Footer}}
 
     <script src="/static/js/main.js"></script>
     <script>

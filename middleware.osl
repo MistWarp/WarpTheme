@@ -20,12 +20,12 @@ def authMiddleware(*serve.Context c) (
     string username = ""
     boolean isAdmin = false
 
-    object result = getCurrentUser(c)
-    if result.ok == true (
+    object res = getCurrentUser(c)
+    if res.ok == true (
         authenticated = true
-        user = result.user
-        authType = result.authType.toStr()
-        userId = result.userId.toStr()
+        user = res.user
+        authType = res.authType.toStr()
+        userId = res.userId.toStr()
         username = user.username.toStr()
         isAdmin = isAdminUser(username)
     )
@@ -41,7 +41,7 @@ def authMiddleware(*serve.Context c) (
 )
 
 def requireAuth(*serve.Context c) (
-    boolean authenticated = c.getBool("authenticated")
+    boolean authenticated = c.get("authenticated") == true
 
     if !authenticated (
         if c.path().startsWith("/api") (
@@ -58,8 +58,8 @@ def requireAuth(*serve.Context c) (
 )
 
 def requireAdmin(*serve.Context c) (
-    boolean authenticated = c.getBool("authenticated")
-    boolean isAdmin = c.getBool("isAdmin")
+    boolean authenticated = c.get("authenticated") == true
+    boolean isAdmin = c.get("isAdmin") == true
 
     if !authenticated (
         c.json(401, {ok: false, error: "not authenticated"})
