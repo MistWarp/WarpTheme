@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import ourMarkup from "../editor/editor.html?raw";
 import ourRules from "../editor/editor.css?raw";
 import themed from "../editor/themed.css?raw";
-import { editorVariables, styleVariables } from "../lib/editor-variables";
+import { editorVariables, siteVariables } from "../lib/editor-variables";
 import { palette } from "../lib/look";
 import type { Look, UiKey } from "../lib/look";
 
@@ -75,33 +75,39 @@ function partAt(target: Element, look: Look): Pick {
   return "page";
 }
 
-export function EditorPreview({ look: wanted, still = OURS, label, onPick, onMissing }: { look: Look; still?: string; label?: string; onPick?: (part: Pick) => void; onMissing?: (still: string) => void }) {
+export interface Showing {
+  /* The still that was asked for, and the one on show in its place. */
+  asked: string;
+  shown: string;
+}
+
+export function EditorPreview({ look: wanted, still = OURS, label, onPick, onShow }: { look: Look; still?: string; label?: string; onPick?: (part: Pick) => void; onShow?: (showing: Showing) => void }) {
   const host = useRef<HTMLDivElement>(null);
-  const [, setLoaded] = useState("");
-  /* What's on show stays, colours and all, until the next editor is here. */
-  const last = useRef<{ still: string; look: Look } | null>(null);
-  if (stillOf(still)) last.current = { still, look: wanted };
-  const shown = last.current;
-  const look = shown?.look ?? wanted;
+  const [, redraw] = useState({});
+  const [failed, setFailed] = useState("");
+  /* What's on show stays, colours and all, until the next editor is here.
+     MistWarp's is better than nothing when one can't be fetched. */
+  const last = useRef<Showing & { look: Look }>();
+  const shown = stillOf(still) ? still : failed === still && stillOf(OURS) ? OURS : "";
+  if (shown) last.current = { asked: still, shown, look: wanted };
+  const showing = last.current;
+  const look = showing?.look ?? wanted;
 
   useEffect(() => {
     if (stillOf(still)) return;
     let current = true;
     loadStill(still).then(
-      () => current && setLoaded(still),
-      () => {
-        /* Better MistWarp's than nothing, when this one can't be fetched. */
-        if (!current) return;
-        last.current = { still: OURS, look: wanted };
-        stillOf(OURS);
-        setLoaded(`${still} failed`);
-        onMissing?.(still);
-      },
+      () => current && redraw({}),
+      () => current && setFailed(still),
     );
     return () => {
       current = false;
     };
   }, [still]);
+
+  useLayoutEffect(() => {
+    if (showing) onShow?.({ asked: showing.asked, shown: showing.shown });
+  }, [showing?.asked, showing?.shown]);
   const [near, setNear] = useState(Boolean(label));
 
   /* Cards further down the page wait until they're nearly in view. */
@@ -113,12 +119,12 @@ export function EditorPreview({ look: wanted, still = OURS, label, onPick, onMis
   }, [near]);
 
   useLayoutEffect(() => {
-    const wearing = near && shown && stillOf(shown.still);
+    const wearing = near && showing && stillOf(showing.shown);
     if (!wearing) return;
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [wearing.sheet];
     root.replaceChildren(wearing.template.content.cloneNode(true));
-  }, [near, shown?.still]);
+  }, [near, showing?.shown]);
 
   return (
     <div
@@ -126,7 +132,7 @@ export function EditorPreview({ look: wanted, still = OURS, label, onPick, onMis
       class={onPick ? "pick" : undefined}
       role={label ? "img" : undefined}
       aria-label={label}
-      style={Object.fromEntries(Object.entries({ ...editorVariables(look), ...(shown && shown.still !== OURS ? styleVariables(look) : {}) }).map(([name, value]) => [`--${name}`, value]))}
+      style={Object.fromEntries(Object.entries(showing && showing.shown !== OURS ? siteVariables(look) : editorVariables(look)).map(([name, value]) => [`--${name}`, value]))}
       onClick={onPick && ((event) => {
         const target = event.composedPath()[0];
         if (target instanceof Element) onPick(partAt(target, look));

@@ -1,7 +1,7 @@
 /* The colours of the still editor in web/src/editor for one look: the
    variables MistWarp's own editor has, the code area and each block. */
 
-import { mix } from "./colour";
+import { luminance, mix } from "./colour";
 import { blockColour, categories, palette } from "./look";
 import type { Look } from "./look";
 
@@ -127,5 +127,16 @@ export function styleVariables(look: Look): Record<string, string> {
     "filter-icon-black": dark ? "invert(100%)" : "none",
     "filter-icon-gray": dark ? "grayscale(100%) brightness(1.7)" : "grayscale(100%)",
     "filter-icon-white": dark ? "brightness(0) invert(100%)" : "none",
+  };
+}
+
+/* Everything another site's still wears. AmpMod writes its menu bar's icons in
+   black only on its light base, which ampmodAddonsFile picks for dark words. */
+export function siteVariables(look: Look): Record<string, string> {
+  const ui = palette(look);
+  return {
+    ...editorVariables(look),
+    ...styleVariables(look),
+    "menu-bar-icon-filter": !ui.dark && luminance(ui.menuBarText) < 0.5 ? "invert(100%)" : "none",
   };
 }

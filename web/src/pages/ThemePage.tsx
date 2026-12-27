@@ -1,6 +1,7 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { ArrowLeft, ChevronDown, Download, Flag, Heart, Paintbrush, Pencil, Trash2 } from "lucide-preact";
 import { EditorPreview } from "../components/EditorPreview";
+import type { Showing } from "../components/EditorPreview";
 import { UseIt } from "../components/UseIt";
 import { Avatar, CopyButton, count, Dialog, Problem, useAction, useLoad, useTitle, when } from "../components/ui";
 import { ensureSignedIn, useMe } from "../lib/account";
@@ -93,7 +94,12 @@ export function ThemePage({ id }: { id: string }) {
   const me = useMe();
   const mod = useMod();
   const loaded = useLoad(`${id} ${me?.username ?? ""}`, () => get<{ theme: Theme }>(`/theme?uuid=${encodeURIComponent(id)}`).then((data) => data.theme));
-  const [missing, setMissing] = useState("");
+  const [showing, setShowing] = useState<Showing | null>(null);
+  /* The mod on show, which is the last one until the picked one has loaded. */
+  const onShow = useRef(mod);
+  if (!showing || showing.asked === (mod.still ?? "mistwarp")) onShow.current = mod;
+  const pictured = onShow.current;
+  const itsOwn = pictured.id === "mistwarp" || (pictured.still !== undefined && showing?.shown !== "mistwarp");
   const [asking, setAsking] = useState<"" | "report" | "delete">("");
   const act = useAction();
   const theme = loaded.data;
@@ -108,7 +114,6 @@ export function ThemePage({ id }: { id: string }) {
       </main>
     );
 
-  const itsOwn = mod.id === "mistwarp" || (mod.still !== undefined && mod.still !== missing);
   const liked = theme.myRating === "like";
   return (
     <main class="wide">
@@ -116,9 +121,9 @@ export function ThemePage({ id }: { id: string }) {
       <h1>{theme.name}</h1>
       <div class="split">
         <figure>
-          <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} still={mod.still} label={itsOwn ? `${theme.name} in ${mod.name}` : `${theme.name} in MistWarp`} onMissing={setMissing} /></div>
+          <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} still={mod.still} label={itsOwn ? `${theme.name} in ${pictured.name}` : `${theme.name} in MistWarp`} onShow={setShowing} /></div>
           <figcaption class="dim">
-            {itsOwn ? `In ${mod.name}. ` : `The colours ${mod.name} takes, on MistWarp's editor. `}
+            {itsOwn ? `In ${pictured.name}. ` : `The colours ${pictured.name} takes, on MistWarp's editor. `}
             <a class="link" href="https://github.com/MistWarp/WarpTheme/blob/main/web/src/editor/SOURCES.md">Credits and licences</a>
           </figcaption>
         </figure>

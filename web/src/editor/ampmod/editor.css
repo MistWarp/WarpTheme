@@ -1,4 +1,4 @@
-:host{--input-background:#ffffff;--ui-black-transparent:hsla(0, 0%, 0%, 0.15);--text-primary:hsla(225, 15%, 40%, 1);--looks-secondary:#4FA55C;--looks-transparent:#4FA55C40;--ui-white:hsla(0, 100%, 100%, 1);--looks-secondary-dark:#356C3F;--filter-icon-gray:grayscale(100%);--looks-light-transparent:#4FA55C26;--ui-secondary:#F2F2F2;--shadow:hsla(0, 0%, 0%, 0.15);--text-primary-default:hsla(225, 15%, 40%, 1);--menu-bar-hover:#4FA55C40;--menu-bar-icon-filter:invert(100%);--menu-bar-background:white;--menu-bar-background-image:none;--menu-bar-bottom-border:#00000022;--menu-bar-foreground:black;--project-title-inactive:hsla(0, 100%, 100%, 0.25);--ui-primary:#FAFAFA;--ui-tertiary:#EDEDED;--link-color:#2255dd;--page-background:#ffffff;}
+:host{--looks-secondary:#4FA55C;--input-background:#ffffff;--ui-black-transparent:hsla(0, 0%, 0%, 0.15);--text-primary:hsla(225, 15%, 40%, 1);--looks-transparent:#4FA55C40;--ui-white:hsla(0, 100%, 100%, 1);--looks-secondary-dark:#356C3F;--looks-light-transparent:#4FA55C26;--filter-icon-gray:grayscale(100%);--ui-secondary:#F2F2F2;--shadow:hsla(0, 0%, 0%, 0.15);--text-primary-default:hsla(225, 15%, 40%, 1);--menu-bar-hover:#4FA55C40;--menu-bar-icon-filter:invert(100%);--menu-bar-background:white;--menu-bar-background-image:none;--menu-bar-bottom-border:#00000022;--menu-bar-foreground:black;--project-title-inactive:hsla(0, 100%, 100%, 0.25);--ui-primary:#FAFAFA;--ui-tertiary:#EDEDED;--link-color:#2255dd;--page-background:#ffffff;}
 .editor-body{font-family:system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";font-size:16px;line-height:18.4px}
 .blocklySvg{background-color: rgb(249, 249, 249); outline: none; overflow: hidden; position: absolute; display: block;}
 .injectionDiv{height: 100%; position: relative; overflow: hidden; touch-action: none;}
@@ -83,12 +83,10 @@ button, input{font-family: inherit; font-size: 100%; line-height: 1.15; margin: 
 .label_input-label_j2d20{font-weight: 700;}
 .toggle-buttons_row_YAQ8w{display: flex; flex-direction: row;}
 .toggle-buttons_button_nKoju{align-items: center; background: none; border: 1px solid var(--ui-black-transparent); cursor: pointer; display: flex; height: 34px; justify-content: center; margin: 0px; outline: none; padding: 4px; position: relative; user-select: none; width: 34px;}
-.toggle-buttons_button_nKoju > img{display: block; filter: var(--filter-icon-gray); transition: transform 0.1s;}
 .toggle-buttons_button_nKoju:not(:last-child){border-right-width: medium; border-right-style: none; border-right-color: currentcolor;}
 .toggle-buttons_button_nKoju:first-child{border-radius: 6px 0px 0px 6px;}
 .toggle-buttons_button_nKoju:last-child{border-radius: 0px 6px 6px 0px;}
 .toggle-buttons_button_nKoju[aria-pressed="true"]{background-color: var(--looks-light-transparent);}
-.toggle-buttons_button_nKoju[aria-pressed="true"] > img{filter: none;}
 .sprite-info_sprite-info_LkxEp{background-color: var(--ui-white); border-bottom: 1px solid var(--ui-black-transparent); border-top-left-radius: 12px; border-top-right-radius: 12px; color: var(--text-primary); font-family: "Inter Variable", "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 12px;}
 .sprite-info_row_fmKYN{display: flex; justify-content: space-between;}
 .sprite-info_row-primary_h0v0r{margin-bottom: 8px;}
@@ -186,9 +184,6 @@ button{background: none; border-width: medium; border-style: none; border-color:
 .gui_tab_FG_yD{background-color: var(--ui-tertiary); border: 1px solid var(--ui-black-transparent); border-radius: 9999px; color: var(--ui-text-primary-transparent); display: flex; font-size: 12px; height: 80%; justify-content: center; margin-bottom: 3.2px; margin-left: 3.2px; padding: 2px 20px 0px; user-select: none; white-space: nowrap;}
 .gui_tab_FG_yD.gui_is-selected_Q6vJL{background-color: var(--ui-white); color: var(--looks-secondary); z-index: 4;}
 .gui_tab_FG_yD.gui_is-selected_Q6vJL::after{display: none;}
-.gui_tab_FG_yD img{filter: grayscale(100%); width: 22px;}
-[dir="ltr"] .gui_tab_FG_yD img{margin-right: 2px;}
-.gui_tab_FG_yD.gui_is-selected_Q6vJL img{filter: none;}
 .gui_tabs_lBEOL{display: flex; flex-direction: column;}
 .gui_tab-panel_DC2_q, .gui_tabs_lBEOL{flex-grow: 1; position: relative;}
 .gui_tab-panel_DC2_q{display: none;}

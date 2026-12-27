@@ -17,19 +17,21 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(process.env.PLAYWRIGHT ?? import.meta.url);
 const { chromium } = require("playwright");
 
-/* What to leave out of each editor: its own name, logo and seasonal extras. */
+/* What to leave out of each editor: its own name, logo and seasonal extras.
+   `icons` are the colours in its icons that follow a theme. In the others the
+   icons are pictures no theme can reach, so they stay as they are. */
 const SITES = {
-  mistwarp: { address: "https://editor.mistwarp.org/" },
+  mistwarp: { address: "https://editor.mistwarp.org/", icons: { "#ff4c4c": "looks-secondary" } },
   turbowarp: { address: "https://turbowarp.org/editor", without: [] },
-  scratch: { address: "https://scratch.mit.edu/projects/editor/", without: ['[class*="menu-bar_scratch-logo_"]'], fixedColours: true },
+  scratch: { address: "https://scratch.mit.edu/projects/editor/", without: ['[class*="menu-bar_scratch-logo_"]'], fixedColours: true, icons: { "#855cd6": "looks-secondary", "#575e75": "text-primary" } },
   penguinmod: { address: "https://studio.penguinmod.com/editor.html", without: [] },
-  nitrobolt: { address: "https://nitrobolt.org/editor", without: [] },
-  bilup: { address: "https://com.bilup.org/editor.html", without: ['[class*="menu-bar_home-logo_"]'] },
+  nitrobolt: { address: "https://nitrobolt.org/editor", without: [], icons: { "#ff5726": "looks-secondary" } },
+  bilup: { address: "https://com.bilup.org/editor.html", without: ['[class*="menu-bar_home-logo_"]'], icons: { "#75c1c4": "looks-secondary" } },
   omniblocks: { address: "https://omniblocks.org/editor.html", without: [] },
   // It draws scripts on a canvas, which can't wear a theme, so this one comes
   // from the still of the editor it's built on. Its stage floats over the code, so the script goes beside it.
   "02engine": { address: "https://editor.02engine.org/", without: [], scriptFrom: "turbowarp", scriptAt: 900 },
-  ampmod: { address: "https://ampmod.codeberg.page/editor", without: ["img.no-sa-compact-hide"] },
+  ampmod: { address: "https://ampmod.codeberg.page/editor", without: ["img.no-sa-compact-hide"], icons: { "#4fa55c": "looks-secondary" } },
 };
 const mod = process.argv[2] ?? "mistwarp";
 const site = SITES[mod];
@@ -159,7 +161,7 @@ if (!ours) {
 if (process.env.LOOK) await page.screenshot({ path: process.env.LOOK });
 
 let { html, css } = await page.evaluate(
-  async ({ shades, ours, fixedColours, script, at }) => {
+  async ({ shades, ours, icons, script, at }) => {
     const width = innerWidth;
     const height = innerHeight;
     const stagePicture = await new Promise((done) => window.vm.runtime.renderer.requestSnapshot(done));
@@ -222,15 +224,21 @@ let { html, css } = await page.evaluate(
 
     /* Icons drawn in the accent colour go in as markup, so they can follow it.
        Unpressed ones are grey, as in the editor. */
-    const drawn = fixedColours ? { "#855cd6": "looks-secondary", "#575e75": "text-primary" } : { "#ff4c4c": "looks-secondary" };
     for (const picture of copy.querySelectorAll('img[src^="data:image/svg"]')) {
       const [head, body] = picture.getAttribute("src").split(/,(.*)/s);
       const drawing = head.includes("base64") ? atob(body) : decodeURIComponent(body);
-      const themed = drawing.replace(/#[\da-f]{6}/gi, (colour) => (drawn[colour.toLowerCase()] ? `var(--${drawn[colour.toLowerCase()]})` : colour));
+      const themed = drawing.replace(/#[\da-f]{6}/gi, (colour) => (icons[colour.toLowerCase()] ? `var(--${icons[colour.toLowerCase()]})` : colour));
       if (themed === drawing) continue;
       const icon = new DOMParser().parseFromString(themed, "image/svg+xml").documentElement;
       icon.querySelectorAll("title, desc").forEach((element) => element.remove());
-      icon.setAttribute("class", `${picture.className} drawn`);
+      icon.setAttribute("class", `${picture.className} drawn`.trim());
+      /* A picture's "em" is the browser's own size, not the page's. */
+      for (const side of ["width", "height"]) {
+        const size = /^([\d.]+)em$/.exec(icon.style[side]);
+        if (size) icon.setAttribute(side, size[1] * 16);
+        if (size) icon.style.removeProperty(side);
+      }
+      if (!icon.hasAttribute("viewBox")) icon.setAttribute("viewBox", `0 0 ${parseFloat(icon.getAttribute("width"))} ${parseFloat(icon.getAttribute("height"))}`);
       picture.replaceWith(document.importNode(icon, true));
     }
 
@@ -321,7 +329,7 @@ let { html, css } = await page.evaluate(
     css = css.replace(/(^|,)\s*body (?=[.[#])/gm, "$1.editor-body ");
     return { html, css: `:host{${values}}\n${css}` };
   },
-  { shades: SHADES, ours, fixedColours: site.fixedColours, at: site.scriptAt, script: site.scriptFrom && readFileSync(join(out, "..", site.scriptFrom, "editor.html"), "utf8") },
+  { shades: SHADES, ours, icons: site.icons ?? {}, at: site.scriptAt, script: site.scriptFrom && readFileSync(join(out, "..", site.scriptFrom, "editor.html"), "utf8") },
 );
 
 /* Colours the code area sets itself, named so a theme can change them. */

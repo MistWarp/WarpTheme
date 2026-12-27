@@ -13,3 +13,10 @@
 .blocklyFlyoutButtonBackground { fill: var(--ui-secondary) !important; }
 .blocklyScrollbarHandle { fill: var(--scrollbar) !important; }
 .blocklyZoom > image { filter: var(--zoom-filter); }
+/* Icons that follow the accent are drawn in place of pictures, so they need
+   the rules the editors have for pictures. */
+[class*="toggle-buttons_button_"] > .drawn { display: block; }
+[class*="toggle-buttons_button_"]:not([aria-pressed="true"]) > .drawn { filter: var(--filter-icon-gray); }
+[class*="toggle-buttons_button_"][aria-pressed="true"] > .drawn { filter: none; }
+[class*="gui_tab_"] .drawn { width: 22px; height: auto; margin-right: 2px; }
+[class*="gui_tab_"]:not([class*="gui_is-selected_"]) .drawn { filter: grayscale(100%); }
