@@ -17,6 +17,8 @@ export interface Mod {
   /* The menu Addons is in, when it isn't on the menu bar itself. */
   addonsMenu?: string;
   tryUrl?: string;
+  /* The editor in web/src/editor its previews show. MistWarp's when there's none. */
+  still?: string;
 }
 
 export const mods = data.mods as Mod[];

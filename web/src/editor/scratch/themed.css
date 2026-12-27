@@ -1,0 +1,10 @@
+/* Scratch has a newer Blockly, with other names for the same parts. */
+.blocklyToolbox { background: var(--toolbox) !important; color: var(--toolbox-text) !important; }
+.blocklyToolboxSelected { background: var(--toolbox-chosen) !important; }
+.blocklyInputField > .blocklyText { fill: var(--block-input-text) !important; }
+.blocklyFlyoutLabel > .blocklyText { fill: var(--toolbox-text) !important; }
+/* Its text boxes have no colour of their own, and its icons are drawn for
+   light panels. */
+[class*="input_input-form_"] { background: var(--input-background); }
+[class*="toggle-buttons_button_"]:not([aria-pressed="true"]) > .drawn { filter: var(--filter-icon-gray) opacity(0.5); }
+[class*="gui_tab_"]:not([class*="gui_is-selected_"]) .drawn { filter: var(--filter-icon-gray); }

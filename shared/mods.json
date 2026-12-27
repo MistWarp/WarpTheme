@@ -96,6 +96,7 @@
    "sites": [
     "turbowarp.org"
    ],
+   "still": "turbowarp",
    "formats": [
     "addons",
     "style"
@@ -107,6 +108,7 @@
    "home": "https://desktop.turbowarp.org",
    "editor": "https://desktop.turbowarp.org",
    "sites": [],
+   "still": "turbowarp",
    "formats": [
     "addons",
     "desktop-style"
@@ -121,6 +123,7 @@
    "sites": [
     "scratch.mit.edu"
    ],
+   "still": "scratch",
    "formats": [
     "scratch-addons"
    ]
@@ -133,6 +136,7 @@
    "sites": [
     "studio.penguinmod.com"
    ],
+   "still": "penguinmod",
    "formats": [
     "addons",
     "style"
@@ -147,6 +151,7 @@
    "sites": [
     "nitrobolt.org"
    ],
+   "still": "nitrobolt",
    "formats": [
     "accent",
     "style"
@@ -169,6 +174,7 @@
     "com.bilup.org",
     "editor.bilup.org"
    ],
+   "still": "bilup",
    "formats": [
     "theme",
     "addons",
@@ -214,6 +220,7 @@
     "omniblocks.org",
     "omniblocks.github.io"
    ],
+   "still": "omniblocks",
    "formats": [
     "addons",
     "style"
@@ -227,6 +234,7 @@
    "sites": [
     "02engine.org"
    ],
+   "still": "02engine",
    "formats": [
     "addons",
     "style"
@@ -240,6 +248,7 @@
    "sites": [
     "ampmod.codeberg.page"
    ],
+   "still": "ampmod",
    "formats": [
     "addons",
     "style"

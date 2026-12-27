@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import modData from "../shared/mods.json";
 import plan from "../shared/picture.json";
-import { editorVariables } from "../web/src/lib/editor-variables";
+import { editorVariables, styleVariables } from "../web/src/lib/editor-variables";
 import { palette } from "../web/src/lib/look";
 import { lookIn, mods, partsOf, waysFor } from "../web/src/lib/mods";
 import type { Look } from "../web/src/lib/look";
@@ -210,6 +210,18 @@ test("the web app works out the same colours as the server", async () => {
   for (const id of uuids) {
     const theme = await read(id);
     expect(palette(theme.look as Look)).toEqual(theme.palette);
+  }
+});
+
+// Previews never show the costume editor, so they leave its colours out.
+test("previews of other editors set what their styles set", async () => {
+  const looks = [full, { base: "light", accent: { primary: "#0fa3b1" } }, { base: "dark", accent: { primary: "#ffcc00" } }];
+  const { uuids } = await publish("ann", looks.map((look, i) => ({ name: `Same ${i}`, look })));
+  for (const uuid of uuids) {
+    const style = await fetch(`${base}/styles/${uuid}/turbowarp.user.css`).then((response) => response.text());
+    const root = style.slice(style.indexOf(":root {"), style.indexOf("}", style.indexOf(":root {")));
+    const theirs = Object.fromEntries([...root.matchAll(/--([\w-]+): (.*?)(?: !important)?;/g)].filter(([, name]) => !name.startsWith("paint-")).map(([, name, value]) => [name, value]));
+    expect(styleVariables((await read(uuid)).look)).toEqual(theirs);
   }
 });
 
