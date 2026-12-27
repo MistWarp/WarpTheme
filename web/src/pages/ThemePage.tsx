@@ -93,6 +93,7 @@ export function ThemePage({ id }: { id: string }) {
   const me = useMe();
   const mod = useMod();
   const loaded = useLoad(`${id} ${me?.username ?? ""}`, () => get<{ theme: Theme }>(`/theme?uuid=${encodeURIComponent(id)}`).then((data) => data.theme));
+  const [missing, setMissing] = useState("");
   const [asking, setAsking] = useState<"" | "report" | "delete">("");
   const act = useAction();
   const theme = loaded.data;
@@ -107,6 +108,7 @@ export function ThemePage({ id }: { id: string }) {
       </main>
     );
 
+  const itsOwn = mod.id === "mistwarp" || (mod.still !== undefined && mod.still !== missing);
   const liked = theme.myRating === "like";
   return (
     <main class="wide">
@@ -114,8 +116,11 @@ export function ThemePage({ id }: { id: string }) {
       <h1>{theme.name}</h1>
       <div class="split">
         <figure>
-          <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} still={mod.still} label={`${theme.name} in ${mod.name}`} /></div>
-          <figcaption class="dim">{mod.still || mod.id === "mistwarp" ? `In ${mod.name}` : `The colours ${mod.name} takes, on MistWarp's editor`}</figcaption>
+          <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} still={mod.still} label={itsOwn ? `${theme.name} in ${mod.name}` : `${theme.name} in MistWarp`} onMissing={setMissing} /></div>
+          <figcaption class="dim">
+            {itsOwn ? `In ${mod.name}. ` : `The colours ${mod.name} takes, on MistWarp's editor. `}
+            <a class="link" href="https://github.com/MistWarp/WarpTheme/blob/main/web/src/editor/SOURCES.md">Credits and licences</a>
+          </figcaption>
         </figure>
         <div class="side">
           <a class="by" href={`/by/${encodeURIComponent(theme.authorName)}`}>

@@ -75,7 +75,7 @@ function partAt(target: Element, look: Look): Pick {
   return "page";
 }
 
-export function EditorPreview({ look: wanted, still = OURS, label, onPick }: { look: Look; still?: string; label?: string; onPick?: (part: Pick) => void }) {
+export function EditorPreview({ look: wanted, still = OURS, label, onPick, onMissing }: { look: Look; still?: string; label?: string; onPick?: (part: Pick) => void; onMissing?: (still: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [, setLoaded] = useState("");
   /* What's on show stays, colours and all, until the next editor is here. */
@@ -95,6 +95,7 @@ export function EditorPreview({ look: wanted, still = OURS, label, onPick }: { l
         last.current = { still: OURS, look: wanted };
         stillOf(OURS);
         setLoaded(`${still} failed`);
+        onMissing?.(still);
       },
     );
     return () => {

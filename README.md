@@ -41,10 +41,19 @@ SERVER=$PWD/warp-theme bun test tests
 
 ## Editor previews
 
-Previews are the real MistWarp editor, saved as still HTML and CSS in
-`web/src/editor`. When the editor's look changes, take it again with
-`tools/capture-editor.mjs`. MistWarp keeps a copy in
-`src/components/theme-still`.
+Previews are real editors, saved as still HTML and CSS in `web/src/editor`.
+Cards and the maker show MistWarp's. A theme's page shows the editor of the
+site picked there, named by `still` in `shared/mods.json`. When an editor's look
+changes, take it again with `tools/capture-editor.mjs <mod>`. MistWarp keeps a
+copy of its own in `src/components/theme-still`.
+
+`web/src/editor/themed.css` and `styleVariables` in
+`web/src/lib/editor-variables.ts` repeat what `src/exports.osl` puts in a style,
+so change them together. A test compares the variables.
+
+The stills belong to the projects they come from and keep their GPL-3.0 and
+AGPL-3.0 licences. [SOURCES.md](web/src/editor/SOURCES.md) lists them. The rest
+of this repository is MIT.
 
 ## Link pictures
 

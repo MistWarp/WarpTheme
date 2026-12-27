@@ -101,7 +101,6 @@ export function styleVariables(look: Look): Record<string, string> {
     "looks-tertiary": secondary,
     "looks-secondary-dark": secondary,
     "accent-text": ui.accentText,
-    "accent-words": mix(ui.accent, ui.text, 0.25),
     "accent-foreground": ui.menuBarText,
     "looks-transparent": `${ui.accent}59`,
     "looks-light-transparent": `${ui.accent}26`,
