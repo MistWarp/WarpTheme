@@ -113,7 +113,10 @@ export function ThemePage({ id }: { id: string }) {
       <a class="back" href="/"><ArrowLeft size={15} aria-hidden />All themes</a>
       <h1>{theme.name}</h1>
       <div class="split">
-        <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} label={`${theme.name} in the editor`} /></div>
+        <figure>
+          <div class="picture"><EditorPreview look={lookIn(theme.look, mod)} still={mod.still} label={`${theme.name} in ${mod.name}`} /></div>
+          <figcaption class="dim">{mod.still || mod.id === "mistwarp" ? `In ${mod.name}` : `The colours ${mod.name} takes, on MistWarp's editor`}</figcaption>
+        </figure>
         <div class="side">
           <a class="by" href={`/by/${encodeURIComponent(theme.authorName)}`}>
             <Avatar name={theme.authorName} size={36} />

@@ -1,0 +1,10 @@
+/* The same rules as fixedColourRules in src/exports.osl. */
+[class*="sprite-info_sprite-info_"], [class*="stage-selector_stage-selector_"], [class*="stage-selector_header_"], [class*="backpack_backpack-header_"], [class*="backpack_backpack-list_"], [class*="modal_modal-content_"], [class*="sprite-selector-item_sprite-selector-item_"], [class*="asset-panel_wrapper_"], [class*="selector_wrapper_"] { background-color: var(--ui-white) !important; color: var(--text-primary) !important; }
+[class*="gui_tab_"] { background-color: var(--ui-tertiary) !important; color: var(--text-primary) !important; }
+[class*="gui_tab_"][class*="gui_is-selected_"] { background-color: var(--ui-white) !important; color: var(--accent-words) !important; }
+[class*="input_input-form_"] { background-color: var(--input-background) !important; color: var(--text-primary) !important; }
+[class*="label_input-label"], [class*="stage-selector_label_"], [class*="stage-selector_count_"], [class*="sprite-info_label"] { color: var(--text-primary) !important; }
+[class*="stage-header_stage-button_"], [class*="toggle-buttons_button_"] { background-color: var(--ui-white) !important; }
+[class*="gui_extension-button-container_"], [class*="action-menu_main-button_"], [class*="action-menu_more-button_"], [class*="delete-button_delete-button-visible_"], [class*="sprite-selector-item_is-selected_"] [class*="sprite-selector-item_sprite-info_"], [class*="modal_header_"] { background-color: var(--looks-secondary) !important; }
+[class*="gui_extension-button-container_"]::before { background: none !important; }
+[class*="sprite-selector-item_is-selected_"] { border-color: var(--looks-secondary) !important; box-shadow: 0 0 0 4px var(--looks-transparent) !important; }

@@ -1,0 +1,15 @@
+/* What a style for these editors changes besides their variables: the same
+   rules as styleRules in src/exports.osl, with a variable for each colour. */
+[class*="menu-bar_menu-bar_"] { background: var(--menu-bar-background-image) var(--menu-bar-background) !important; color: var(--menu-bar-foreground) !important; }
+.blocklySvg { background: var(--wallpaper) center / cover var(--workspace) !important; }
+[id^="blocklyGridPattern"] > line { stroke: var(--grid) !important; }
+.blocklyToolboxDiv, .scratchCategoryMenu { background: var(--toolbox) !important; color: var(--toolbox-text) !important; }
+.scratchCategoryMenuItem.categorySelected { background: var(--toolbox-chosen) !important; }
+.blocklyFlyoutBackground { fill: var(--flyout) !important; fill-opacity: 1 !important; }
+.blocklyText { fill: var(--block-text) !important; }
+.blocklyEditableText > text { fill: var(--block-input-text) !important; }
+.blocklyEditableText > text.blocklyDropdownText, .blocklyDropdownText { fill: var(--block-text) !important; }
+.blocklyFlyoutLabelText, .blocklyFlyoutButton .blocklyText { fill: var(--toolbox-text) !important; }
+.blocklyFlyoutButtonBackground { fill: var(--ui-secondary) !important; }
+.blocklyScrollbarHandle { fill: var(--scrollbar) !important; }
+.blocklyZoom > image { filter: var(--zoom-filter); }

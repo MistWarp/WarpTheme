@@ -1,20 +1,42 @@
-/* The MistWarp editor, zoomed out and wearing a look. It's a still of the real
-   one (see tools/capture-editor.mjs), so a page can show many at once. */
+/* An editor, zoomed out and wearing a look. It's a still of the real one (see
+   tools/capture-editor.mjs), so a page can show many at once. MistWarp's is part
+   of the app, and the others load when they're first shown. */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import markup from "../editor/editor.html?raw";
-import rules from "../editor/editor.css?raw";
-import { editorVariables } from "../lib/editor-variables";
+import ourMarkup from "../editor/editor.html?raw";
+import ourRules from "../editor/editor.css?raw";
+import themed from "../editor/themed.css?raw";
+import { editorVariables, styleVariables } from "../lib/editor-variables";
 import { palette } from "../lib/look";
 import type { Look, UiKey } from "../lib/look";
 
 export type Pick = "accent" | UiKey | `block:${string}`;
 
-let still: { template: HTMLTemplateElement; sheet: CSSStyleSheet } | null = null;
+interface Still {
+  template: HTMLTemplateElement;
+  sheet: CSSStyleSheet;
+}
+
+const OURS = "mistwarp";
+const files = import.meta.glob<string>("../editor/*/*.{html,css}", { query: "?raw", import: "default" });
 
 /* Read once, then copied for every preview. */
-function editorStill() {
-  if (still) return still;
+const ready = new Map<string, Still>();
+
+async function loadStill(id: string): Promise<void> {
+  if (ready.has(id)) return;
+  const read = (name: string) => files[`../editor/${id}/${name}`]?.() ?? Promise.resolve("");
+  const [markup, rules, more] = await Promise.all([read("editor.html"), read("editor.css"), read("themed.css")]);
+  if (!markup) throw new Error(`There is no still for ${id}`);
+  ready.set(id, makeStill(markup, `${rules}\n${themed}\n${more}`));
+}
+
+function stillOf(id: string): Still | undefined {
+  if (id === OURS && !ready.has(OURS)) ready.set(OURS, makeStill(ourMarkup, ourRules));
+  return ready.get(id);
+}
+
+function makeStill(markup: string, rules: string): Still {
   const template = document.createElement("template");
   template.innerHTML = `<div class="editor-body">${markup}</div>`;
   const sheet = new CSSStyleSheet();
@@ -28,7 +50,7 @@ function editorStill() {
     .blocklySvg { background-image: var(--wallpaper); background-size: cover; background-position: center; }
     :host(.pick) .editor-body { pointer-events: auto; }
     :host(.pick) * { cursor: pointer !important; }`);
-  return (still = { template, sheet });
+  return { template, sheet };
 }
 
 const plain = (colour: string) => colour.replace(/\s/g, "");
@@ -53,8 +75,32 @@ function partAt(target: Element, look: Look): Pick {
   return "page";
 }
 
-export function EditorPreview({ look, label, onPick }: { look: Look; label?: string; onPick?: (part: Pick) => void }) {
+export function EditorPreview({ look: wanted, still = OURS, label, onPick }: { look: Look; still?: string; label?: string; onPick?: (part: Pick) => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const [, setLoaded] = useState("");
+  /* What's on show stays, colours and all, until the next editor is here. */
+  const last = useRef<{ still: string; look: Look } | null>(null);
+  if (stillOf(still)) last.current = { still, look: wanted };
+  const shown = last.current;
+  const look = shown?.look ?? wanted;
+
+  useEffect(() => {
+    if (stillOf(still)) return;
+    let current = true;
+    loadStill(still).then(
+      () => current && setLoaded(still),
+      () => {
+        /* Better MistWarp's than nothing, when this one can't be fetched. */
+        if (!current) return;
+        last.current = { still: OURS, look: wanted };
+        stillOf(OURS);
+        setLoaded(`${still} failed`);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [still]);
   const [near, setNear] = useState(Boolean(label));
 
   /* Cards further down the page wait until they're nearly in view. */
@@ -66,13 +112,12 @@ export function EditorPreview({ look, label, onPick }: { look: Look; label?: str
   }, [near]);
 
   useLayoutEffect(() => {
-    if (!near) return;
+    const wearing = near && shown && stillOf(shown.still);
+    if (!wearing) return;
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: "open" });
-    if (root.childNodes.length > 0) return;
-    const { template, sheet } = editorStill();
-    root.adoptedStyleSheets = [sheet];
-    root.append(template.content.cloneNode(true));
-  }, [near]);
+    root.adoptedStyleSheets = [wearing.sheet];
+    root.replaceChildren(wearing.template.content.cloneNode(true));
+  }, [near, shown?.still]);
 
   return (
     <div
@@ -80,7 +125,7 @@ export function EditorPreview({ look, label, onPick }: { look: Look; label?: str
       class={onPick ? "pick" : undefined}
       role={label ? "img" : undefined}
       aria-label={label}
-      style={Object.fromEntries(Object.entries(editorVariables(look)).map(([name, value]) => [`--${name}`, value]))}
+      style={Object.fromEntries(Object.entries({ ...editorVariables(look), ...(shown && shown.still !== OURS ? styleVariables(look) : {}) }).map(([name, value]) => [`--${name}`, value]))}
       onClick={onPick && ((event) => {
         const target = event.composedPath()[0];
         if (target instanceof Element) onPick(partAt(target, look));
